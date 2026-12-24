@@ -3,7 +3,7 @@
 import pytest
 
 from app.masking import mask
-from app.rules import corrected_number, number_in, read_roughly, read_simple, says_stop
+from app.rules import corrected_number, number_in, read_roughly, read_simple, says_stop, way_to_pay
 
 
 @pytest.mark.parametrize(
@@ -122,3 +122,25 @@ def test_only_a_real_stop_is_a_stop(text, stop):
 )  # fmt: skip
 def test_a_corrected_house_number_keeps_the_street(text, line1):
     assert corrected_number("Flat 27, Tilak Road 5", text) == line1
+
+
+@pytest.mark.parametrize(
+    "text, way",
+    [
+        ("cash nahi hai abhi, upi se kar du?", "pay_online"), ("nahi cash nahi hai, card se de dunga", "pay_online"),
+        ("नकद नहीं है, यूपीआई से दे दूँ?", "pay_online"), ("कैश अभी नहीं है ऑनलाइन कर दूँ", "pay_online"),
+        ("I don't have cash, can I pay by UPI?", "pay_online"), ("no cash. gpay ok?", "pay_online"),
+        ("cash illa, gpay pannalaama?", "pay_online"), ("பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?", "pay_online"),
+        ("cash abhi ready nahi hai upi se kar du", "pay_online"), ("cash not ready, card?", None),
+        ("upi nahi hai, cash dunga", "pay_cash"), ("upi nahi hai cash dunga", "pay_cash"),
+        ("online nahi, cash hi dunga", "pay_cash"), ("no UPI, I will pay cash", "pay_cash"),
+        ("I'll pay cash not upi", "pay_cash"), ("nahi, cash hi dunga. upi nahi chalta", "pay_cash"),
+        ("abhi cash nahi hai, kal cash dunga, upi nahi hai", "pay_cash"),
+        # Nothing is clear, so the AI decides
+        ("cash nahi hai", None), ("cash nahi hai abhi, kal shaam ko lana", None), ("upi se kar du?", None),
+        ("cash nahi hai, upi bhi nahi hai", None), ("I don't have cash or UPI", None), ("cash or upi, both fine", None),
+        ("maine online order kiya tha, cash nahi hai", None), ("cashback nahi mila, upi se kiya tha", None),
+    ],
+)  # fmt: skip
+def test_which_way_to_pay_is_left(text, way):
+    assert way_to_pay(text) == way

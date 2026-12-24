@@ -55,7 +55,13 @@ class FakeReader:
         "Useless idiots, stop messaging me": Form(wants=["stop_messages"], manner="abusive"),
         "Nobody came again, very disappointing. Around 3 pm please": Form(wants=["delivery"]),
         "Unsubscribe me. I never agreed to this": Form(manner="off_topic"),
-        "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?": Form(language="ta"),
+        "ஆன்லைனில் செலுத்தலாமா?": Form(language="ta"),
+        "cash nahi hai abhi, upi se kar du?": Form(answer="no", wants=["pay_cash"], language="hinglish"),
+        "nahi cash nahi hai, card se de dunga": Form(answer="no", wants=["pay_cash"], language="hinglish"),
+        "नकद नहीं है, यूपीआई से दे दूँ?": Form(answer="no", wants=["pay_cash", "pay_online"], language="hi"),
+        "cash not ready, card?": Form(answer="no", wants=["pay_cash", "pay_online"]),
+        "upi nahi hai, cash dunga": Form(answer="no", wants=["pay_online"], language="hinglish"),
+        "cash nahi hai abhi": Form(answer="no", wants=["pay_cash"], language="hinglish"),
         "अरे 72 नंबर है, 27 नहीं": Form(wants=["new_address"], language="hi"),
     }
 
@@ -341,9 +347,33 @@ def test_a_stop_counts_in_a_language_we_do_not_speak(tms):
 
 def test_when_the_ai_finds_nothing_our_word_lists_look_again(tms):
     talk, _ = begin(tms.add_parcel("DLV1", reason="COD_NOT_READY", language="ta"))
-    tell(talk, "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?")
+    tell(talk, "ஆன்லைனில் செலுத்தலாமா?")
     tell(talk, "ஆம்")
     assert tms.parcels["DLV1"]["payment_mode"] == "PREPAID_PENDING"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "cash nahi hai abhi, upi se kar du?",
+        "nahi cash nahi hai, card se de dunga",
+        "नकद नहीं है, यूपीआई से दे दूँ?",
+        "cash not ready, card?",
+    ],
+)
+def test_no_cash_but_upi_means_online_even_if_the_ai_reads_a_no(tms, text):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="COD_NOT_READY", language="hinglish"))
+    tell(talk, text)
+    tell(talk, "haan")
+    assert tms.parcels["DLV1"]["payment_mode"] == "PREPAID_PENDING"
+
+
+@pytest.mark.parametrize("text", ["upi nahi hai, cash dunga", "cash nahi hai abhi"])
+def test_nobody_is_switched_to_online_who_did_not_ask(tms, text):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="COD_NOT_READY", language="hinglish"))
+    assert "December" in tell(talk, text)[0]  # it asks for a day
+    tell(talk, "haan")
+    assert tms.parcels["DLV1"]["payment_mode"] == "COD"
 
 
 def test_a_message_of_unknown_words_does_not_go_to_the_ai(tms):

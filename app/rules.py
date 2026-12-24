@@ -84,6 +84,19 @@ AGREED = (
     "no problem", "no issue", "no worries", "koi baat nahi", "thats the one", "thats it", "that works", "go ahead",
 )  # fmt: skip
 
+# "Cash nahi hai, UPI se kar du?": what do they have, and what not? See way_to_pay.
+CASH = set("cash nakad नकद कैश பணம் கேஷ் panam".split())
+ONLINE = (
+    "online", "upi", "gpay", "google", "phonepe", "paytm", "card", "ऑनलाइन", "यूपीआई", "जीपे", "कार्ड", "ஆன்லைன", "யுபிஐ",
+    "ஜிபே", "கார்ட",
+)  # fmt: skip
+NO_AFTER = NO - {"no", "nope", "nah", "not"}  # "cash nahi", "cash illa". But "cash not UPI" has cash
+NO_BEFORE = set("no not dont didnt havent never without".split())  # "no cash"
+BETWEEN = set(  # words that can stand between the two, as in "I don't have any cash"
+    "have any got carry the my much enough ready want to pay abhi ab toh bhi hi mere paas अभी तो भी ही मेरे पास "
+    "ippo kaila kaiyila இப்போ கையில்".split()
+)
+
 
 def words_of(text: str) -> list[str]:
     """Split at spaces and punctuation. Python's own \\w breaks Hindi and Tamil words apart."""
@@ -135,6 +148,25 @@ def says_stop(text: str) -> bool:
         or any(f" {start}" in plain for start in PHRASES["stop_messages"])
         or any(word in text and any(no in text for no in never) for word, never in STOP_ELSEWHERE.items())
     )
+
+
+def way_to_pay(text: str) -> str | None:
+    """pay_online or pay_cash, if the message names both and says that they do not have one of them."""
+    if "or" in words_of(text):
+        return None  # "no cash or UPI" and "cash or UPI" need the AI
+    cash, online = [], []  # for each time it is named: is it missing?
+    for part in re.split(r"[.,;!?।\n]", text.replace("online order", "order")):
+        words = [word.replace("'", "") for word in words_of(part)]
+        words = [word for word in words if word not in BETWEEN]
+        for before, word, after in zip(["", *words], words, [*words[1:], ""]):
+            missing = before in NO_BEFORE or after in NO_AFTER
+            if word in CASH:
+                cash.append(missing)
+            elif word.startswith(ONLINE):
+                online.append(missing)
+    if not cash or not online or all(cash) == all(online):
+        return None
+    return "pay_online" if all(cash) else "pay_cash"
 
 
 def corrected_number(line1: str, text: str) -> str | None:

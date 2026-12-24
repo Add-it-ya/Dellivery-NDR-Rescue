@@ -226,6 +226,11 @@ def _correct(form: Form, text: str, state: State) -> None:
             form.days, form.slot = clear.days, clear.slot or form.slot
     if form.slot is None and state.asked in ("slot", "confirm", "change"):  # "nobody came! around 3 pm please"
         form.slot = (find_slot(text) or [None])[0]
+    # "Cash nahi hai, upi se kar du?": the AI can take the "nahi" for a no to online payment. If it names both
+    # ways and our word lists cannot tell either, we offer online, and the customer still has to say yes.
+    way = rules.way_to_pay(text) or ("pay_online" if {"pay_online", "pay_cash"} <= set(form.wants) else None)
+    if way:
+        form.wants = [want for want in form.wants if want not in ("pay_online", "pay_cash")] + [way]
     # An opt-out cannot be undone. So when the customer is only angry, or wants a delivery but no phone calls,
     # the message itself must ask for no more messages.
     unlikely = form.manner == "abusive" or "delivery" in form.wants
