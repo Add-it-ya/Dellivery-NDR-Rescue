@@ -1,0 +1,388 @@
+"""Decides what to do with one customer message.
+
+Nothing here talks to the TMS, the database or an AI. `decide` takes what we know and what the
+customer said, and returns what to say and what to save. So every rule can be tested on its own.
+
+The idea: put what the customer told us into the wish, then ask for the first thing that is still
+missing. When nothing is missing, show the whole wish. Only a yes to that is saved in the TMS.
+"""
+
+from datetime import date, datetime
+
+from app.dates import allowed_days, open_slots, plan_delivery
+from app.form import Address, Asked, Day, Form
+from app.questions import ask, ask_with_numbers, next_question, saved_so_far, summary
+from app.state import Say, State, Step, Wish, Write
+
+MAX_MISSES = 3  # the third time we get nowhere, a person takes over
+
+# The first 3 digits of a pincode name the area. These are the client's ten cities.
+CITIES = {
+    "400": "Mumbai", "110": "Delhi", "560": "Bengaluru", "302": "Jaipur", "411": "Pune",
+    "641": "Coimbatore", "226": "Lucknow", "500": "Hyderabad", "600": "Chennai", "800": "Patna",
+}  # fmt: skip
+
+# The first message for each reason, and the question in it.
+OPENINGS: dict[str, tuple[str, Asked]] = {
+    "CUSTOMER_NOT_REACHABLE": ("open_day_missed", "day"),
+    "FUTURE_DELIVERY_REQUESTED": ("open_day_later", "day"),
+    "ADDRESS_ISSUE": ("open_address", "address"),
+    "CUSTOMER_REFUSED": ("open_refused", "deliver_or_return"),
+    "COD_NOT_READY": ("open_cash", "payment"),
+}
+
+
+def start(ndr: dict, now: datetime, shipment: dict | None = None) -> Step:
+    """The first message depends on why the delivery failed.
+
+    `shipment` is the parcel in the TMS. We only need it if the TMS calls this failed delivery closed.
+    """
+    reason, old = ndr["reason_code"], ndr["address"]
+    state = State(paid_online=ndr["payment_mode"] != "COD")
+    if shipment:
+        state.returned = shipment["status"] == "RTO_CONFIRMED"
+        if shipment["next_attempt"]:
+            state.booked = (date.fromisoformat(shipment["next_attempt"]["date"]), shipment["next_attempt"]["slot"])
+        if state.returned or state.booked:
+            return Step(state, saved_so_far(state) + [("stop_hint", {})])
+    if reason not in OPENINGS:
+        return Step(state, [("status", {})] + ask(state, "day", now))
+    text, state.asked = OPENINGS[reason]
+    if reason == "ADDRESS_ISSUE":
+        state.wish.address = Address()
+    # The courier's remark can tell us which part is wrong. Then we keep the other parts, so the
+    # customer does not have to type them again.
+    match reason, ndr.get("courier_remark"):
+        case "ADDRESS_ISSUE", "Pincode mismatch":
+            text, state.asked, state.landmark_asked = "open_address_pincode", "pincode", True
+            state.wish.address = Address(line1=old["line1"])
+        case "ADDRESS_ISSUE", "Address incomplete, house number missing":
+            text = "open_address_house"
+            state.wish.address = Address(city=old["city"], pincode=old["pincode"])
+        case "ADDRESS_ISSUE", "Could not locate, landmark needed":
+            text, state.asked = "open_address_landmark", "landmark"
+            state.wish.address = Address(line1=old["line1"], city=old["city"], pincode=old["pincode"])
+        case "CUSTOMER_REFUSED", "Customer says not ordered":
+            text = "open_not_ordered"
+    return Step(state, [(text, {}), ("stop_hint", {})])
+
+
+def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | None = None) -> Step:
+    """`form` is what the message means. `served` tells if the TMS delivers to the pincode in it."""
+    before, state = state, state.model_copy(deep=True)
+    if "stop_messages" in form.wants:
+        return _stop(state, form, now)
+    if "person" in form.wants:
+        return _to_team(state, "to_team")
+    if form.language == "other":
+        return _to_team(state, "other_language")
+    if form.manner == "abusive" and form.answer != "yes" and not _wants_something(form) and not _info(state, form):
+        return _close(state)
+
+    fits = _take_answer(state, form.answer)
+    notes = _take_wishes(state, form, ndr, now, served)
+    changed = state.wish != before.wish
+    if state.returned and changed:
+        return _to_team(state, "to_team")  # the parcel is on its way back, and only a person can stop that
+    if state.paid_online and "pay_cash" in form.wants:
+        return _to_team(state, "to_team")  # the TMS cannot switch back to cash
+
+    say = _info(state, form) + notes
+    if before.asked in ("confirm", "confirm_return") and not changed and "money_off" not in form.wants:
+        if form.answer == "yes":
+            return _save(state, now)
+        # "No, I mean Saturday", when we said Saturday, is not a no. Then we ask once more.
+        same_again = form.slot or any(day.is_wanted for day in form.days)
+        if form.answer == "no" and not same_again and state.misses + 1 < MAX_MISSES:
+            state.misses += 1
+            return Step(state, say + ask(state, "change", now))
+
+    question = next_question(state)
+    if before.asked == "day" and form.answer == "no" and not changed:
+        question = "deliver_or_return"  # no day suits them, so maybe they do not want the parcel
+    if (fits or _wants_something(form)) and (changed or question != before.asked):
+        state.misses, state.with_team, state.closed = 0, False, False
+        return Step(state, say + ask(state, question, now))
+    return _no_progress(state, form, say, now)
+
+
+def pick(state: State, number: int) -> tuple[State, Form]:
+    """The customer typed a number from our list. Returns what they would have said in words."""
+    state = state.model_copy(deep=True)
+    choice = state.choices[number - 1]
+    if choice in ("yes", "no"):
+        return state, Form(answer=choice)
+    if choice == "other_day":
+        state.wish.day, state.wish.other_day = state.wish.other_day, None
+        return state, Form(answer="yes")
+    if " " in choice:  # a day and a time, for example "2026-12-25 morning"
+        day, slot = choice.split()
+        return state, Form(days=[_as_day(date.fromisoformat(day))], slot=slot)
+    return state, Form(wants=[choice])
+
+
+def after_saving(state: State, results: list[tuple[str, str | None]], now: datetime) -> Step:
+    """The TMS has answered. `results` has the action and the error of each write.
+
+    We say "done" only if the TMS accepted everything.
+    """
+    state = state.model_copy(deep=True)
+    wish, state.saving = state.saving or Wish(), None
+    errors = [error for _, error in results if error]
+
+    if errors and state.stopped:
+        return Step(state, [("stopped", {})])  # for us a STOP counts even if the TMS did not save it
+    if "OPTED_OUT" in errors:
+        state.stopped = True  # the TMS knows of a STOP that we did not know, so we say nothing
+        return Step(state)
+    if len(results) == 1 and errors in (["NOT_SERVICEABLE"], ["BAD_PINCODE"]):
+        note = ("not_served", {"pincode": wish.address.pincode})
+        wish.address.pincode, state.wish = None, wish
+        return Step(state, [note] + ask(state, "pincode", now))
+    if errors:
+        return _to_team(state, "to_team")
+
+    say = []
+    if wish.send_back:
+        state.returned = True
+        say.append(("returned", {}))
+    elif wish != Wish():
+        say += [("done", {})] + summary(wish)
+    if wish.pay_online:
+        state.paid_online = True
+        say.append(("link_comes", {}))
+    if wish.day:
+        state.booked = (wish.day, wish.slot)
+        if not state.paid_online:
+            say.append(("keep_cash", {}))
+    if state.stopped:
+        return Step(state, say + [("stopped", {})])
+    return Step(state, say + ask(state, next_question(state), now))
+
+
+def no_answer(state: State, now: datetime) -> Step:
+    """The customer is silent. One reminder, and the second time the desk takes over without a message."""
+    state = state.model_copy(deep=True)
+    if state.reminded:
+        state.with_team = True
+        return Step(state)
+    state.reminded = True
+    return Step(state, [("reminder", {})] + ask(state, state.asked, now))
+
+
+# What the message tells us
+
+
+def _wants_something(form: Form) -> bool:
+    only_questions = {"money_off", "parcel_status", "who_are_you"}
+    return bool(form.days or form.slot or form.address != Address() or set(form.wants) - only_questions)
+
+
+def _info(state: State, form: Form) -> list[Say]:
+    """Answers to questions that change nothing."""
+    say = []
+    if "who_are_you" in form.wants:
+        say.append(("bot", {}))
+    if "parcel_status" in form.wants:
+        say += saved_so_far(state) or [("status", {})]
+    if "money_off" in form.wants:
+        say.append(("no_money_off", {}))
+    return say
+
+
+def _take_answer(state: State, answer: str) -> bool:
+    """Use a plain yes or no. Returns False if it does not answer our question."""
+    wish = state.wish
+    match state.asked, answer:
+        case "deliver_or_return", "no":
+            wish.send_back = True
+        case "confirm_return", "no":
+            wish.send_back = False
+        case "payment", "yes":
+            wish.pay_online = True
+        case "confirm", "no" if wish == Wish(pay_online=True):
+            wish.pay_online = False
+        case ("deliver_or_return", "yes") | ("payment", "no") | ("day", "no") | ("change", "yes"):
+            pass  # an answer, but nothing to remember. A yes after a no saves nothing, we show the wish again
+        case "landmark", _:
+            pass  # we ask for a landmark only once, and then go on without it
+        case "nothing", "yes" | "no":
+            return not state.with_team
+        case _:
+            return False
+    return True
+
+
+def _take_wishes(state: State, form: Form, ndr: dict, now: datetime, served: bool | None) -> list[Say]:
+    """Put the message into the wish. Returns what the customer should know about it."""
+    wish, notes = state.wish, []
+    if "return" in form.wants and "delivery" not in form.wants:
+        wish.send_back = not state.returned
+        return notes
+
+    days = [day for day in form.days if day.is_wanted]
+    if days or form.slot or "delivery" in form.wants:
+        wish.send_back = False
+    if days or form.slot:
+        notes += _take_day(state, days, form.slot, now)
+
+    if "same_address" in form.wants:
+        wish.address = None
+    parts = form.address.model_dump(exclude_none=True)
+    if parts or "new_address" in form.wants:
+        pincode = parts.pop("pincode", None)
+        if _is_only_a_house(wish.address) and "line1" in parts and not digits_of(parts["line1"]):
+            parts["line1"] = f"{wish.address.line1}, {parts['line1']}"  # "flat 803", and then the street
+        wish.address = (wish.address or Address()).model_copy(update=parts)
+        if pincode:
+            notes += _take_pincode(wish.address, pincode, ndr["address"], served)
+
+    if "pay_online" in form.wants and state.paid_online:
+        notes.append(("link_comes", {}))
+    elif "pay_online" in form.wants:
+        wish.pay_online = True
+    if "pay_cash" in form.wants:
+        wish.pay_online = False
+    return notes
+
+
+def _take_day(state: State, days: list[Day], slot: str | None, now: datetime) -> list[Say]:
+    """ "Evening" alone changes the time of the day we already talk about, and "Friday" alone the day."""
+    wish = state.wish
+    known_day, known_slot, other_day = wish.day, wish.slot, wish.other_day
+    if state.booked and not wish.day:
+        known_day, known_slot = state.booked[0], wish.slot or state.booked[1]
+    if not days and known_day in allowed_days(now):
+        plan = plan_delivery([_as_day(known_day)], slot or known_slot, now)
+    else:
+        plan = plan_delivery(days, slot or known_slot, now)
+        other_day = plan.other_day
+    wish.day, wish.slot, wish.other_day = plan.day, plan.slot, other_day
+    if _is_booked(state, wish):
+        wish.day = wish.slot = wish.other_day = None
+    return [(plan.note, {})] if plan.note else []
+
+
+def _is_booked(state: State, wish: Wish) -> bool:
+    """The same day and time again must not become a second booking."""
+    saving = (state.saving.day, state.saving.slot) if state.saving else None
+    return wish.day is not None and (wish.day, wish.slot) in (state.booked, saving)
+
+
+def _take_pincode(address: Address, typed: str, old: dict, served: bool | None) -> list[Say]:
+    """A pincode is wrong very often, so nothing but a full one that the TMS serves gets through."""
+    pincode = digits_of(typed)
+    address.pincode = None
+    if len(pincode) != 6:
+        return [("bad_pincode", {"pincode": typed})]
+    if served is False:
+        return [("not_served", {"pincode": pincode})]
+    address.pincode = pincode
+    if pincode == old["pincode"]:
+        address.city = old["city"]
+        return []
+    # A new pincode can mean a new city, so the old city does not count unless the pincode fits it.
+    named_by_customer = address.city if address.city != old["city"] else None
+    address.city = CITIES.get(pincode[:3], named_by_customer)
+    if address.city in (None, old["city"]):
+        return []
+    return [("other_city", {"city": address.city, "old_city": old["city"]})]
+
+
+# What we do
+
+
+def _save(state: State, now: datetime) -> Step:
+    """The customer said yes to the whole wish."""
+    wish = Wish(send_back=True) if state.wish.send_back else state.wish
+    # The yes may come a day later, and then the time we offered can be over.
+    if wish.day and (wish.day not in allowed_days(now) or wish.slot not in open_slots(wish.day, now)):
+        wish.day = wish.other_day = None
+        return Step(state, [("passed", {})] + ask(state, "day", now))
+    # From here on a second yes finds no open question, so it cannot save the wish twice.
+    state.saving, state.wish = wish, Wish()
+    state.asked, state.choices, state.misses = "nothing", [], 0
+    return Step(state, writes=_writes(wish))
+
+
+def _writes(wish: Wish) -> list[Write]:
+    if wish.send_back:
+        return [("rto", {"reason": "Customer confirmed the return in chat"})]
+    writes = []
+    if wish.address is not None:
+        writes.append(("address", wish.address.model_dump(exclude_none=True)))
+    if wish.pay_online:
+        writes.append(("payment-mode", {"mode": "prepaid"}))
+    if wish.day:  # last, because a booking closes the case in the TMS
+        writes.append(("reattempt", {"date": wish.day.isoformat(), "slot": wish.slot}))
+    return writes
+
+
+def _stop(state: State, form: Form, now: datetime) -> Step:
+    """STOP. If the same message clearly says what to do with the parcel, that is saved first."""
+    plan = plan_delivery(form.days, form.slot, now)
+    exact = plan.day and plan.slot and not plan.note and not plan.other_day
+    wish = Wish()
+    if form.answer == "yes" and state.asked in ("confirm", "confirm_return"):
+        wish = state.wish
+    elif "return" in form.wants and not state.returned:
+        wish = Wish(send_back=True)
+    elif exact and not _is_booked(state, Wish(day=plan.day, slot=plan.slot)):
+        wish = Wish(day=plan.day, slot=plan.slot)
+    state.saving, state.wish = wish, Wish()
+    state.asked, state.choices, state.stopped = "nothing", [], True
+    return Step(state, writes=_writes(wish) + [("opt-out", {})])
+
+
+def _to_team(state: State, text: str) -> Step:
+    """Hand the chat to a person. We say so only once."""
+    say = [] if state.with_team else [(text, {})]
+    state.with_team, state.asked, state.choices = True, "nothing", []
+    return Step(state, say)
+
+
+def _close(state: State) -> Step:
+    """End politely, and only once. A real request later is answered as usual."""
+    say = [] if state.closed or state.with_team else [("close_politely", {})]
+    state.closed, state.asked, state.choices = True, "nothing", []
+    return Step(state, say)
+
+
+def _no_progress(state: State, form: Form, say: list[Say], now: datetime) -> Step:
+    """The message did not bring us further. Repeat the question, then offer numbers, then a person."""
+    if "money_off" in form.wants and state.asked not in ("confirm", "confirm_return", "nothing"):
+        return Step(state, say + ask(state, "deliver_or_return", now))
+    if say:  # we answered their question, so now they can answer ours
+        return Step(state, say + ask(state, state.asked, now))
+    if state.asked == "nothing" and form.answer == "yes" and not state.with_team:
+        return Step(state, [("saved_waiting" if state.saving else "thanks", {})])
+
+    state.misses += 1
+    if state.with_team or state.misses >= MAX_MISSES:
+        return _to_team(state, "to_team")
+    if form.manner == "off_topic":
+        return Step(state, [("off_topic", {})] + ask(state, state.asked, now))
+    if state.asked == "nothing":
+        return Step(state, saved_so_far(state))
+    if state.misses > 1:
+        return Step(state, ask_with_numbers(state, now))
+    understood = form.answer != "none" or _wants_something(form)
+    return Step(state, ([] if understood else [("unclear", {})]) + ask(state, state.asked, now))
+
+
+# Small helpers
+
+
+def digits_of(text: str) -> str:
+    """Only the digits, as 0-9, also when they were typed in Hindi or Tamil."""
+    return "".join(str(int(char)) for char in text if char.isdecimal())
+
+
+def _is_only_a_house(address: Address | None) -> bool:
+    """ "Flat 803" without a street."""
+    line1 = address.line1 if address else None
+    return bool(line1 and digits_of(line1) and len(line1.split()) <= 3)
+
+
+def _as_day(day: date) -> Day:
+    return Day(word=day.isoformat(), means="date", when="future")

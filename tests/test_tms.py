@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from app.tms import RateLimiter, TmsClient, TmsRejected, TmsUnavailable
+from app.tms import PATIENCE, RateLimiter, TmsClient, TmsRejected, TmsUnavailable
 from tests.fake_tms import FakeClock
 
 OK = httpx.Response(200, json={"fine": True})
@@ -78,7 +78,7 @@ def test_gives_up_in_time():
     before = clock.now
     with pytest.raises(TmsUnavailable):
         book(client)
-    assert clock.now - before < 20 + 8  # the limit, plus at most one last pause
+    assert clock.now - before < PATIENCE + 8  # the limit, plus at most one last pause
 
 
 def test_refuses_to_send_a_write_without_a_key():

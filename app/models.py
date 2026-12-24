@@ -39,3 +39,71 @@ class Event(Base):
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     kind: Mapped[str]
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class Conversation(Base):
+    """One chat about one failed delivery."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # random, because it is part of the web address
+    account: Mapped[str]  # whose TMS key to use: "own", or a tester's
+    awb: Mapped[str] = mapped_column(index=True)
+    ndr: Mapped[dict] = mapped_column(JSON)  # the failed delivery, as the TMS sent it
+    lang: Mapped[str]  # en, hi, hinglish or ta. It follows the customer
+    state: Mapped[dict] = mapped_column(JSON)  # everything we remember, see state.py
+    status: Mapped[str] = mapped_column(index=True)  # open, done, desk, closed or stopped
+    waiting_for: Mapped[list | None] = mapped_column(JSON(none_as_null=True))  # writes with no clear answer yet
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    last_message_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class Message(Base):
+    """One message in a chat."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(index=True)
+    who: Mapped[str]  # customer, agent or desk
+    text: Mapped[str]
+    form: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))  # what we understood, see form.py
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class OptOut(Base):
+    """Someone who said STOP. We never message them again."""
+
+    __tablename__ = "opt_outs"
+
+    account: Mapped[str] = mapped_column(primary_key=True)  # every TMS account has its own customers
+    person: Mapped[str] = mapped_column(primary_key=True)  # a phone number, see person_of in chat.py
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class AiRequest(Base):
+    """One question to an AI service. `sent` is exactly what left our server, so anyone can check the masking."""
+
+    __tablename__ = "ai_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(index=True)
+    provider: Mapped[str]
+    model: Mapped[str]
+    sent: Mapped[str]
+    answer: Mapped[str]
+    error: Mapped[str | None]
+    ms: Mapped[int]
+    tokens_in: Mapped[int]
+    tokens_out: Mapped[int]
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class GuestAccount(Base):
+    """The TMS key of someone who uses the test endpoints. Encrypted, and deleted after some days."""
+
+    __tablename__ = "guest_accounts"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    encrypted_key: Mapped[str]
+    last_used_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

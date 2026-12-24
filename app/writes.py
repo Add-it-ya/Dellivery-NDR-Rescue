@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.db import Session, utcnow
 from app.models import Event, TmsWrite
-from app.tms import TmsClient, TmsRejected, TmsUnavailable
+from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
 
 log = logging.getLogger("ndr")
 
@@ -36,6 +36,8 @@ def queue_write(
     key = f"{awb}:{action}:{decision}"
     write = session.scalar(select(TmsWrite).where(TmsWrite.key == key))
     if write is None:
+        write = _same_as_the_last(session, awb, action, payload, account)
+    if write is None:
         write = TmsWrite(
             account=account, awb=awb, action=action, payload=payload, key=key, next_try_at=utcnow() + FIRST_MINUTE
         )
@@ -44,7 +46,24 @@ def queue_write(
     return write
 
 
-def send_parcel(client: TmsClient, awb: str, give_up_after: float = 20.0) -> None:
+def _same_as_the_last(session: DbSession, awb: str, action: str, payload: dict, account: str) -> TmsWrite | None:
+    """The last write of this kind, if it did exactly the same. Then there is nothing left to do.
+
+    It happens when two chats, or a chat and the desk, agree on the same day for one parcel. A
+    booking and a return replace each other, so they are one kind.
+    """
+    kind = ("reattempt", "rto") if action in ("reattempt", "rto") else (action,)
+    same_kind = select(TmsWrite).where(
+        TmsWrite.account == account,
+        TmsWrite.awb == awb,
+        TmsWrite.action.in_(kind),
+        TmsWrite.status.in_(("pending", "done")),
+    )
+    last = session.scalar(same_kind.order_by(TmsWrite.id.desc()).limit(1))
+    return last if last and (last.action, last.payload) == (action, payload) else None
+
+
+def send_parcel(client: TmsClient, awb: str, give_up_after: float = PATIENCE) -> None:
     """Send the unfinished writes of one parcel, oldest first.
 
     We stop at the first one without a clear answer. If Friday is still unclear, sending Saturday

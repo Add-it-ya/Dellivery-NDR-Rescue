@@ -91,6 +91,19 @@ def test_friday_then_saturday_then_friday_again_ends_on_friday():
     assert len(tms.bookings(awb)) == 3
 
 
+def test_two_chats_that_agree_on_the_same_day_make_one_booking():
+    tms = FakeTms()
+    client, awb = tms.client(), tms.add_parcel("DLV1")
+    for decision in ("chat-1", "chat-2"):
+        decide(awb, FRIDAY, decision)
+        send_parcel(client, awb)
+    assert (len(saved(awb)), tms.bookings(awb)) == (1, ["2026-12-25 evening"])
+    decide(awb, {}, "desk-1", action="rto")
+    decide(awb, FRIDAY, "desk-2")  # after a return, the same day is a new booking
+    send_parcel(client, awb)
+    assert len(tms.bookings(awb)) == 2
+
+
 def test_an_older_booking_never_overtakes_a_newer_one():
     tms = FakeTms()
     client, awb = tms.client(), tms.add_parcel("DLV1")
@@ -199,5 +212,7 @@ def test_waiting_for_our_own_limit_does_not_count_as_a_failed_round():
     while client.limiter.wait_turn(tms.clock.now):  # use up every call of this minute
         pass
     decide(awb, FRIDAY, "yes-1")
-    send_parcel(client, awb)
+    send_parcel(client, awb, give_up_after=20)
     assert (saved(awb)[0].status, saved(awb)[0].tries, saved(awb)[0].rounds) == ("pending", 0, 0)
+    send_parcel(client, awb)  # a customer who waits gets over it, because no limit lasts longer than a minute
+    assert saved(awb)[0].status == "done"

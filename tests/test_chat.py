@@ -1,0 +1,358 @@
+"""Whole chats through the two test endpoints: what the customer reads, and what the TMS gets."""
+
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+
+from app import accounts, chat
+from app.dates import IST
+from app.db import Session, utcnow
+from app.form import Day, Form
+from app.main import app
+from app.models import AiRequest, Conversation, Event, Message, GuestAccount, TmsWrite
+from app.reader import AiCall
+from app.replies import say
+from app.writes import send_due
+from tests.fake_tms import FakeTms
+
+API = "/api/eval/conversations"
+browser = TestClient(app)
+
+
+class FakeReader:
+    """Stands in for the AI. It knows a few messages, and fails for all others."""
+
+    knows = {
+        "Please bring it around tomorrow evening after office": Form(
+            wants=["delivery"], days=[Day(word="tomorrow", means="tomorrow", when="future")], slot="evening"
+        ),
+        "call mat karna, msg hi thik hai. parso subah le aana": Form(
+            wants=["delivery", "stop_messages"],
+            slot="morning",
+            days=[Day(word="parso", means="day_after_tomorrow", when="future")],
+            language="hinglish",
+        ),
+        "Send it back and stop messaging me": Form(wants=["return", "stop_messages"]),
+        # Real mistakes of the AI
+        "माफ़ कीजिए, फ़ोन बंद था। कल शाम को भेज दीजिए।": Form(
+            wants=["delivery"], days=[Day(word="कल", means="tomorrow", when="past")], slot="evening", language="hi"
+        ),
+        "Main ghar pe nahi tha, kal dopahar theek hai": Form(
+            wants=["delivery"],
+            days=[Day(word="kal", means="tomorrow", when="past")],
+            slot="afternoon",
+            language="hinglish",
+        ),
+        "kal subah koi aaya hi nahi, jhooth likha hai": Form(
+            wants=["delivery"],
+            days=[Day(word="kal", means="tomorrow", when="past")],
+            slot="morning",
+            language="hinglish",
+        ),
+        "You useless idiots, stop wasting my time": Form(wants=["stop_messages"], manner="abusive"),
+        "Useless idiots, stop messaging me": Form(wants=["stop_messages"], manner="abusive"),
+        "Nobody came again, very disappointing. Around 3 pm please": Form(wants=["delivery"]),
+        "Unsubscribe me. I never agreed to this": Form(manner="off_topic"),
+        "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?": Form(language="ta"),
+        "अरे 72 नंबर है, 27 नहीं": Form(wants=["new_address"], language="hi"),
+    }
+
+    def __init__(self):
+        self.asked_about = []
+
+    def read(self, text, asked, language):
+        self.asked_about.append(text)
+        form = self.knows.get(text)
+        error = None if form else "HTTP_500"
+        return form, [AiCall("sarvam", "sarvam-105b", text, "", error, ms=5, tokens_in=10, tokens_out=3)]
+
+
+@pytest.fixture
+def tms(monkeypatch):
+    fake = FakeTms(today=datetime(2026, 12, 21).date())
+    monkeypatch.setitem(accounts._clients, "own", fake.client())
+    monkeypatch.setattr(chat, "reader", FakeReader())
+    monkeypatch.setattr(chat, "now_ist", lambda: datetime(2026, 12, 21, 11, 0, tzinfo=IST))
+    return fake
+
+
+def begin(awb, key="test-key"):
+    answer = browser.post(API, json={"awb": awb, "tms_api_key": key}).json()
+    return answer["conversation_id"], [message["text"] for message in answer["messages"]]
+
+
+def tell(conversation_id, text):
+    answer = browser.post(f"{API}/{conversation_id}/messages", json={"text": text})
+    assert answer.status_code == 200
+    return [message["text"] for message in answer.json()["messages"]]
+
+
+def test_a_new_day_from_the_first_message_to_the_booking(tms):
+    talk, first = begin(tms.add_parcel("DLV1", language="hinglish"))
+    assert "Wakefit" in first[0] and "STOP" in first[0]
+    assert "22 December" in tell(talk, "kal shaam ko")[0]
+    assert tms.bookings("DLV1") == []
+    assert "399" in tell(talk, "haan")[0]
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+    tell(talk, "haan")
+    assert len(tms.bookings("DLV1")) == 1
+    assert chat.reader.asked_about == []  # such simple messages need no AI
+
+
+def test_a_slash_at_the_end_of_the_address_is_fine(tms):
+    body = {"awb": tms.add_parcel("DLV1"), "tms_api_key": "test-key"}
+    assert browser.post(API + "/", json=body, follow_redirects=False).status_code == 200
+
+
+def test_a_second_chat_about_a_booked_parcel_does_not_book_again(tms):
+    for _ in range(2):
+        talk, first = begin(tms.add_parcel("DLV1", language="en") if not tms.parcels else "DLV1")
+        tell(talk, "tomorrow evening")
+        tell(talk, "yes")
+    assert "booked for" in first[0]
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+
+
+def test_each_chat_answers_in_the_customers_language(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="hi"))
+    assert "दिसंबर" in tell(talk, "कल शाम को")[0]
+    assert "டிசம்பர்" in tell(talk, "நாளை மாலை")[0]
+    assert "Tuesday" in tell(talk, "tomorrow morning please")[0]
+
+
+@pytest.mark.parametrize(
+    "city, language, start", [("Chennai", None, "ta"), ("Patna", None, "hi"), ("Delhi", None, "hinglish"),
+                              ("Hyderabad", None, "en"), ("Chennai", "en", "en"), ("Mumbai", "xx", "hinglish")],
+)  # fmt: skip
+def test_the_first_message_uses_the_known_language_or_the_city(tms, city, language, start):
+    talk, _ = begin(tms.add_parcel("DLV1", city=city, language=language))
+    with Session() as session:
+        assert session.get(Conversation, talk).lang == start
+
+
+def test_personal_data_never_reaches_the_ai(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="ADDRESS_ISSUE"))
+    tell(talk, "Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, 400021, call 9000000001")
+    sent = " ".join(chat.reader.asked_about)
+    assert sent and not any(secret in sent for secret in ("302", "Shanti", "SBI", "400021", "9000000001"))
+    with Session() as session:
+        assert session.scalars(select(AiRequest.sent)).all() == chat.reader.asked_about
+
+
+def test_the_chat_goes_on_when_both_ai_services_are_down(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="ADDRESS_ISSUE", language="hinglish"))
+    answer = tell(talk, "Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 400021")
+    assert "Flat 302, Shanti Apartments" in answer[0]
+    tell(talk, "haan sahi hai")
+    assert tms.parcels["DLV1"]["address"] == {
+        "line1": "Flat 302, Shanti Apartments", "landmark": "SBI ATM", "city": "Mumbai", "pincode": "400021",
+    }  # fmt: skip
+
+
+def test_after_stop_there_is_one_confirmation_and_then_silence(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", phone="9000000005"))
+    assert len(tell(talk, "STOP")) == 1
+    assert tms.parcels["DLV1"]["opted_out"]
+    assert tell(talk, "hello?") == [] and tell(talk, "Please bring it around tomorrow evening after office") == []
+    assert begin(tms.add_parcel("DLV2", phone="9000000005"))[1] == []  # another parcel, the same person
+    assert begin(tms.add_parcel("DLV3", phone="9000000006"))[1] != []
+
+
+def test_after_stop_in_one_chat_the_other_chats_of_this_person_are_silent_too(tms):
+    first, _ = begin(tms.add_parcel("DLV1", phone="9000000005", language="en"))
+    second, _ = begin(tms.add_parcel("DLV2", phone="9000000005", language="en"))
+    third, _ = begin(tms.add_parcel("DLV3", phone="9000000005", language="en"))
+    tell(first, "tomorrow evening")
+    tms.down = True
+    tell(first, "yes")  # the TMS is slow, so the worker has to answer later
+    tell(second, "STOP")
+    tms.down = False
+    with Session.begin() as session:
+        session.execute(update(TmsWrite).values(next_try_at=utcnow() - timedelta(seconds=1)))
+        before = session.query(Message).count()
+    send_due(accounts.client_for)
+    chat.tell_waiting_customers()
+    assert chat.customer_is_silent(third) == []  # and no reminder
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]  # what they agreed to is still saved
+    with Session() as session:
+        assert session.query(Message).count() == before
+        assert set(session.scalars(select(Conversation.status))) == {"stopped"}
+
+
+def test_test_parcels_share_a_phone_so_stop_counts_for_one_parcel(tms):
+    talk, _ = begin(tms.add_parcel("DLVS0000AAAA"))
+    tell(talk, "STOP")
+    assert begin("DLVS0000AAAA")[1] == []
+    assert begin(tms.add_parcel("DLVS0000BBBB"))[1] != []
+
+
+def test_the_outcome_is_saved_before_the_opt_out(tms):
+    talk, _ = begin(tms.add_parcel("DLV1"))
+    tell(talk, "Send it back and stop messaging me")
+    assert [e["event"] for e in tms.parcels["DLV1"]["timeline"]] == ["RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]
+
+
+def test_done_is_only_said_after_the_tms_accepted(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en"))
+    tell(talk, "tomorrow evening")
+    tms.down = True
+    assert "Done" not in tell(talk, "yes")[0]  # it says that we still have to save it
+    tms.down = False
+    with Session.begin() as session:
+        session.execute(update(TmsWrite).values(next_try_at=utcnow() - timedelta(seconds=1)))
+    send_due(accounts.client_for)
+    chat.tell_waiting_customers()
+    chat.tell_waiting_customers()  # the second time there is nothing left to tell
+    with Session() as session:
+        messages = session.scalars(select(Message.text).where(Message.who == "agent").order_by(Message.id)).all()
+    assert "Done" in messages[-1] and len(messages) == 4
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+
+
+def test_lost_answers_do_not_book_twice(tms):
+    tms.lose = 0.5
+    for number in range(20):
+        talk, _ = begin(tms.add_parcel(f"DLV{number}", language="en"))
+        tell(talk, "tomorrow evening")
+        tell(talk, "yes")
+    assert [len(tms.bookings(f"DLV{number}")) for number in range(20)] == [1] * 20
+
+
+def test_one_reminder_and_then_the_desk(tms):
+    talk, _ = begin(tms.add_parcel("DLV1"))
+
+    def an_hour_passes():
+        with Session.begin() as session:
+            session.execute(update(Conversation).values(last_message_at=utcnow() - timedelta(minutes=61)))
+        chat.follow_up_silent_customers()
+        with Session() as session:
+            return session.query(Message).count(), session.get(Conversation, talk).status
+
+    chat.follow_up_silent_customers()  # too early
+    assert an_hour_passes() == (2, "open")
+    assert an_hour_passes() == (2, "desk")
+    assert an_hour_passes() == (2, "desk")
+
+
+def test_an_empty_message_means_no_answer(tms):
+    talk, _ = begin(tms.add_parcel("DLV1"))
+    assert len(tell(talk, " ")) == 1  # the reminder
+    assert tell(talk, "") == []
+    with Session() as session:
+        assert session.scalars(select(Event.kind)).all() == ["chat_open", "chat_desk"]
+
+
+def test_an_answer_just_before_the_reminder_wins(tms):
+    talk, _ = begin(tms.add_parcel("DLV1"))
+    assert chat.customer_is_silent(talk, since=utcnow() - timedelta(minutes=1)) == []
+
+
+def test_an_unexpected_error_still_gives_an_answer_and_calls_the_desk(tms, monkeypatch):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en"))
+    monkeypatch.setattr(chat, "decide", None)  # calling it now fails
+    answer = tell(talk, "tomorrow evening")
+    assert answer == [say("to_team", "en")]
+    with Session() as session:
+        assert session.get(Conversation, talk).status == "desk"
+
+
+def test_a_forbidden_word_in_an_address_is_not_repeated(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="ADDRESS_ISSUE", language="en"))
+    answer = tell(talk, "Address is wrong. House 14, 50% Discount Road, near SBI ATM, 400021")
+    assert "Discount" not in answer[0]
+    with Session() as session:
+        assert session.get(Conversation, talk).status == "desk"
+
+
+def test_a_testers_key_is_encrypted_and_later_deleted(tms, monkeypatch):
+    theirs = FakeTms(today=tms.today)
+    monkeypatch.setattr(accounts, "TmsClient", lambda url, key, account: theirs.client(account))
+    talk, _ = begin(theirs.add_parcel("DLV1", language="en"), key="secret-tester-key")
+    with Session() as session:
+        saved = session.scalars(select(GuestAccount)).one()
+    assert "secret" not in saved.encrypted_key
+    accounts._clients.pop(saved.name)  # a restart: only the database remembers the key
+    tell(talk, "tomorrow evening")
+    tell(talk, "yes")
+    assert theirs.bookings("DLV1") == ["2026-12-22 evening"]
+    accounts.forget_old_keys(utcnow() - timedelta(days=7))
+    with Session.begin() as session:
+        assert session.query(GuestAccount).count() == 1
+        session.execute(update(TmsWrite).values(status="pending"))
+    accounts.forget_old_keys(utcnow() + timedelta(seconds=1))
+    with Session.begin() as session:
+        assert session.query(GuestAccount).count() == 1  # a write still needs the key
+        session.execute(update(TmsWrite).values(status="done"))
+    accounts.forget_old_keys(utcnow() + timedelta(seconds=1))
+    with Session() as session:
+        assert session.query(GuestAccount).count() == 0
+
+
+def test_clear_errors_for_testers(tms):
+    assert browser.post(API, json={"awb": "NOPE", "tms_api_key": "test-key"}).status_code == 404
+    assert browser.post(f"{API}/nope/messages", json={"text": "hi"}).status_code == 404
+    tms.down = True
+    assert browser.post(API, json={"awb": "DLV1", "tms_api_key": "test-key"}).status_code == 503
+
+
+# Found with the sample chats and the hard test chats on 25 December
+
+
+def test_anger_is_not_a_stop_but_an_angry_stop_is(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en", phone="9000000011"))
+    assert tell(talk, "You useless idiots, stop wasting my time") == [say("close_politely", "en")]
+    assert not tms.parcels["DLV1"]["opted_out"]
+    assert tell(talk, "Useless idiots, stop messaging me") == [say("stopped", "en")]
+    assert tms.parcels["DLV1"]["opted_out"]
+
+
+def test_no_phone_calls_is_not_a_stop(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="hinglish", phone="9000000013"))
+    assert "23 December" in tell(talk, "call mat karna, msg hi thik hai. parso subah le aana")[0]
+    assert not tms.parcels["DLV1"]["opted_out"]
+
+
+def test_a_clear_sentence_wins_when_the_ai_calls_the_day_past(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="hi"))
+    assert "22 दिसंबर, शाम" in tell(talk, "माफ़ कीजिए, फ़ोन बंद था। कल शाम को भेज दीजिए।")[0]
+    assert "22 December, dopahar" in tell(talk, "Main ghar pe nahi tha, kal dopahar theek hai")[0]
+    talk, _ = begin(tms.add_parcel("DLV2", language="hinglish"))
+    assert "sahi hai?" not in tell(talk, "kal subah koi aaya hi nahi, jhooth likha hai")[0]  # that was yesterday
+
+
+def test_a_time_that_the_ai_misses_is_found_when_we_asked_for_one(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en"))
+    tell(talk, "tomorrow")
+    assert "22 December, afternoon" in tell(talk, "Nobody came again, very disappointing. Around 3 pm please")[0]
+
+
+def test_unsubscribe_is_never_off_topic(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en", phone="9000000014"))
+    assert tell(talk, "Unsubscribe me. I never agreed to this") == [say("stopped", "en")]
+
+
+def test_a_stop_counts_in_a_language_we_do_not_speak(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", phone="9000000012"))
+    assert len(tell(talk, "મને હવે કોઈ મેસેજ ના મોકલો")) == 1
+    assert tms.parcels["DLV1"]["opted_out"] and tell(talk, "hello?") == []
+
+
+def test_when_the_ai_finds_nothing_our_word_lists_look_again(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="COD_NOT_READY", language="ta"))
+    tell(talk, "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?")
+    tell(talk, "ஆம்")
+    assert tms.parcels["DLV1"]["payment_mode"] == "PREPAID_PENDING"
+
+
+def test_a_message_of_unknown_words_does_not_go_to_the_ai(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en"))
+    assert "did not understand" in tell(talk, "asdfkj")[0]
+    assert chat.reader.asked_about == []
+
+
+def test_only_the_house_number_changes(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", reason="ADDRESS_ISSUE", language="hi"))
+    tell(talk, "पता गलत है। मकान नंबर 27, तिलक रोड, डाकघर के पास, पिनकोड 400028")
+    assert "मकान नंबर 72, तिलक रोड" in tell(talk, "अरे 72 नंबर है, 27 नहीं")[0]

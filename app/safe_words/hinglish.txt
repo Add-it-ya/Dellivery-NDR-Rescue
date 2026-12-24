@@ -1,0 +1,83 @@
+# Hindi words in Latin letters that an AI may see, with the usual ways to spell them.
+# No names of people, places, shops or brands.
+
+# yes, no and small words
+ab baar bar haan han haa ha haanji hanji ji jee nahi nahin nai nhi nahii na mat bilkul bilkool sahi shi theek thik tik theekh thk galat galt
+accha acha achha acchha achchha acche ache achhe thoda thodi thode bahut bohot bahot bht kaafi kafi sirf bas aur or ya phir fir
+par per pe pr mein main mai mei me ka ki ke ko kaa se tak toh to tho bhi bi hi he hee jo jis jise jab jaise jaisa waise waisa
+aise aisa esa ese itna itni utna kitna kitni kitne kya kyaa kyu kyun kyo kyon kyunki kyuki kyonki kaun kon kaunsa konsa kaunsi
+kahan kaha kidhar kab kaise kese kesa kaisa yahan yaha idhar wahan waha udhar yeh ye yahi yehi woh wo wahi vahi inka inko iska
+isko isse iss is uska usko usse us unka unko sab sabhi sara saara saari poora pura poori puri koi kuch kuchh har ek do teen
+char chaar paanch panch chhe saat aath nau dus pehla pehle pahle pehli dusra doosra dusre dusri agla agle agli pichla pichle
+pichli sath saath bina liye lie lekin magar agar warna varna balki matlab yaani yani shayad zaroor jarur zarur sach jhoot jhooth
+hello namaste namaskar bhai bhaiya bhaiyya bhaya bhayya bro yaar yar sahab saab sahib
+
+# me, you, we
+mujhe mujhko muje mereko mera meri mere hum ham humein hume hamein hamara humara hamari humari hamare humare aap ap aapka apka
+aapki apki aapke apke aapko apko tum tumhara tumhari tumhare tumhe tumko tu tera teri tere tujhe apna apni apne khud log logo logon
+
+# to be and helping verbs
+hai hain h hoon hun hu ho tha thi the thee thaa hoga hogi honge hota hoti hote hua hui hue huye raha rahi rahe rha rhi rhe
+rahunga rahungi rahoonga rahenge rahega rahegi gaya gayi gaye gya gyi gye gai kar kr karo kro karna krna karne karke krke karta
+karti karte karu karun karoon karunga karungi karoonga karenge karega karegi kiya kia kijiye kijiyega kare karein karen kardo
+krdo kardijiye karwa karwao karao karvao sakta sakti sakte skta skti skte saku sakun sakoge sakenge paya payi paye paunga paungi
+paaya paayi paaye pata chahiye chaiye chahie chaahiye chiye chahta chahti chahte wala wali wale waala waali waale laga lagi lage
+lagta lagti lagega lag chuka chuki chuke diya di diye de dena dene dedo dijiye dijiyega dunga dungi doonga denge dega degi deti
+dete deta le lena lene lelo lo lijiye lunga lungi loonga lenge lega legi leta leti lete liya li la laa lao laao laana lana
+laiye laiyega laye laaye layega laoge laate laya leke lekar leaao leaana aa aao ao aana ana aane ane aaiye aiye aaiyega
+aayega ayega aayegi aaye aye aaya aayi aya ayi aayenge ayenge aunga aaunga aungi aata aati aate ata ati ate aajao aajana ja
+jaa jao jaao jaana jana jane jaane jaiye jayega jaega jayegi jaye jaaye jaunga jaungi jaoonga jaayenge jata jati jate jaata jaati
+jaate bhej bhejo bhejna bhejne bhejiye bhejiyega bhejdo bheja bheje bheji bhejenge bhejega bhejta bhejte bhijwa bhijwao bhijwado
+rakho rakhna rakhe rakha rakhi rakhiye rakh rakhenge chhod chod chhodo chodo chhodna chodna chhoda choda chhodiye bolo bol bola
+boli bole bolna bolu boliye bolte bolta batao bata bataye batana bataiye bataya batayi batado puch pucho puchna poocha poochna
+sun suno suna suniye samajh samjha samjhe samjho samjhao dekh dekho dekhna dekhta dekhte dekha dekhiye dikhao mil mila mili mile
+milega milegi milna milta milti milte milenge milunga uthaya uthao utha uthata uthane ruk ruko rukna rukiye ruka chal chalo chala
+chalega chalegi chalta chalti rok roko rokna band bandh khula khuli khol kholo kholna baat baatein baate karni karwani
+
+# delivery and the parcel
+parcel saman samaan saaman cheez cheej order mangwaya mangwayi mangaya mangayi mangaaya mangwana mangana manga maal dabba packet
+wapas vapas wapis vapis waapas laut lauta lautao lautana radd cancel khareed khareeda kharida kharidna bhijwaya pahunch
+pohoch pahuncha pohcha pahucha pahunchao pahunchega pohochega pohoncha darwaza darwaze darwaje gaadi jaldi jldi turant abhi abi
+dobara dubara dobaara firse phirse wait intezaar intezar intzar der deri late
+
+# day and time
+kal kl aaj aj parso parson narso tarso din dino subah subha subeh savere sawere dopahar dopaher dophar dupehar duphar dopehar
+shaam sham saam raat rat ratko baje bje bajhe bajkar tareekh tarikh taarikh tarik hafta hafte haftey mahina mahine saal roz
+somvaar somwar somvar mangalvaar mangalwar mangalvar budhvaar budhwar budhvar guruvaar guruwar guruvar shukravaar shukrawar
+shukravar shanivaar shaniwar shanivar ravivaar raviwar ravivar itwar itvaar etwar itvar chhutti chutti baad bad andar
+ghanta ghante ghanto minute beech bich lagbhag kareeb karib samay waqt wakt time
+
+# home and family
+ghar gharpe gharpar gharka kamra gaon gaanv sheher shehar shahar bahar baahar upar neeche niche mummy mumma mammi maa ma papa
+pitaji mataji behen behan bahan didi bhabhi bhabi chacha chachi mama mami nana nani dada dadi beta beti bacha bachcha bachche bache
+pati patni biwi miyan padosi padosan dost kirayedar maalik malik chowkidar shaadi shadi
+
+# address and money, without any name
+patha jagah jagha location makaan makan nazdeek najdeek paas pass saamne samne peeche piche bagal kone purana purani naya
+nayi naye adhura adhoora paisa paise pese nakad nagad rupaye rupay rupya rupaya rupye khulla khulle chhutta kam zyada jyada jada
+mehnga mehenga sasta keemat kimat daam chhoot chhut choot muft bhugtan khaata khata
+
+# polite, angry, happy, sad
+kripya kripa meherbani shukriya sukriya dhanyavad dhanyavaad dhanyawad maaf maf maafi mafi khush dukh gussa pareshan pareshaan
+preshan tang bekar bekaar faltu faaltu bakwas bakwaas ghatiya gandi ganda gande bura buri bure pagal paagal bewakoof bevkoof
+bewkoof gadha gadhe ullu chor chori dhokha dhoka dhokebaaz jhoota jhoothe nalayak nikamma nikamme kamina kamine kutta kutte
+saala saale sala sale haramkhor haraami harami besharam dimaag dimag dimagh dimak khao khaa kha khana khane khaya kharab khrab
+bharosa bhrosa shikayat shikayt himmat jawab javab sawal
+
+# not about the parcel and everyday life
+mausam barish baarish garmi thand khel jeeta jeete haara khabar gaana gana gaane chai paani pani bijli light doctor dawai
+bimar beemar tabiyat dard safar bahaar kaam naukri office school padhai pariksha naam nam accident aadmi admi aurat ladka ladki
+ladke dukan dukaan bazar bazaar raasta rasta kapde kapda joote juta chota chhota choti chhoti bada badi bade lamba asli nakli kharaab
+badal badalna badlo badli badla badliye likh likho likha likhna likhiye padh padha padhna soch socha sochna sochta yaad bhool bhul
+bhula bhoola so soya soye uth jaag nind neend mushkil aasan asaan zaruri jaruri zaroori jaroori cheezein tarika tarah wajah
+
+# more everyday words, found by testing
+aajkal batata batati batate kisi ne banaye banao banana bana bani bane liy dhanda andhe andha gpay kabhi rehta rehti rehte rahta sahi-se kam-se itnaa kuchhbhi dikhta dikha dikhai deko dekhke sunke bulao bula bulaya bulana chahun chaho mangta mango hatao hata hatana maro maar maarna phek phenk phenko todo tod toot toota tuta tooti lagao lagana nikal nikalo nikla niklega nikalna nikle ghuma ghumao ghoom subhah savera sham-ko aajhi kalhi abhitak jabtak tabtak jab-bhi tabhi isliye isiliye waha-pe yahin wahin kahin idhar-udhar hoke hokar jaake jaakar aake aakar baithe baitha baith khada khade maine humne hamne aapne apne tumne usne unhone isne kisne
+
+# words that were missing in the hard test chats and in our own word lists
+galti galtiyan pakka uske uski uskaa iske iski uss ussi isi usi inke unke unki aaspaas aspaas padega padegi padta padti padte pada padi charge ise use
+inhe unhe tab jabki ekdum filhal filhaal okk hn hnn mangwa mangwao mangwai mangwate mangva karwana karwaya karwate nikaal nikalte pahunchne pahunchte
+pahunche pahunchna pahuchna pohchne pichhe peechhe pichhla zara jara seedha sidha khatam khatm shuru tyohar tyohaar aaram vahan yahaan wahaan yahaa
+dilwa dilwao kaat jama niklunga niklungi pahunchunga pahunchungi lautunga lautungi rahoge rahogi jaoge jaogi aaoge aaogi karoge karogi doge logi loge
+bhejoge miloge bataunga bataungi bulaunga bulaungi khareedna mehman mehmaan budh jumma jumme anyday todays narson brihaspativar shukrvar aaraha aarahi
+jaraha jarahi karwalo karlo krlo lekarao haina naa

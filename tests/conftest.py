@@ -7,6 +7,9 @@ import tempfile
 os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tempfile.mkdtemp()}/test.db"
 os.environ["TMS_BASE_URL"] = "http://tms.test"
 os.environ["TMS_API_KEY"] = "test-key"
+os.environ["SARVAM_API_KEY"] = os.environ["GROQ_API_KEY"] = ""  # tests never call an AI
+os.environ["EVAL_ENABLED"] = "true"
+os.environ["SECRET_KEY"] = "only for tests"
 
 import pytest
 

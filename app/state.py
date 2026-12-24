@@ -1,0 +1,69 @@
+"""What we remember about a chat. Only data, no rules."""
+
+from dataclasses import dataclass, field
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict
+
+from app.form import Address, Asked, Slot
+
+Say = tuple[str, dict]  # the name of a text in texts.py, and the facts to put into it
+Write = tuple[str, dict]  # a TMS action, and what to send with it
+
+
+class Wish(BaseModel):
+    """What the customer wants, as far as we know."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)  # an error text must not show an address
+
+    day: date | None = None
+    slot: Slot | None = None
+    other_day: date | None = None  # just after midnight, "tomorrow" can also mean today
+    address: Address | None = None  # None: the address stays as it is
+    pay_online: bool = False
+    send_back: bool = False
+
+
+class State(BaseModel):
+    """Everything we remember about one chat. It is saved after every message."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    asked: Asked = "nothing"  # our last question
+    choices: list[str] = []  # what 1, 2 and 3 mean, if our last message had numbers
+    landmark_asked: bool = False
+    reminded: bool = False
+    misses: int = 0  # how many times in a row we got nowhere
+    wish: Wish = Wish()  # not confirmed yet
+    saving: Wish | None = None  # confirmed, and on its way to the TMS
+
+    # What the TMS has accepted
+    booked: tuple[date, Slot] | None = None
+    paid_online: bool = False
+    returned: bool = False
+
+    with_team: bool = False  # we told the customer that a person will answer
+    closed: bool = False  # the customer was angry and we ended the chat politely
+    stopped: bool = False  # the customer said STOP
+
+    @property
+    def status(self) -> str:
+        """Where this chat stands. The desk filters by it."""
+        if self.stopped:
+            return "stopped"
+        if self.with_team:
+            return "desk"
+        if self.closed:
+            return "closed"
+        if self.asked == "nothing" and not self.saving and (self.booked or self.returned):
+            return "done"
+        return "open"
+
+
+@dataclass
+class Step:
+    """What to do now: remember the state, say something, and maybe save something in the TMS."""
+
+    state: State
+    say: list[Say] = field(default_factory=list)
+    writes: list[Write] = field(default_factory=list)  # the TMS gets them in this order

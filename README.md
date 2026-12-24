@@ -10,11 +10,12 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 |---|---|
 | M1 Discovery note | Done |
 | M2 TMS integration: retries, rate limit, pages, no double bookings | Built and tested, not live yet |
-| M3 Conversation agent | Next |
+| M3 Conversation agent in English, Hindi, Hinglish and Tamil | Built and tested, not live yet |
 | M4 Write-back and timeline | Write-back built, timeline page to come |
 | M5 Ops console | To do |
-| M6 Safety | To do |
-| G1 Eval and cost, G2 brand settings, voice call | To do |
+| M6 Safety: masking, STOP, no promises of money | Built and tested, not live yet |
+| G1 Eval and cost | Eval built, page and cost to come |
+| G2 brand settings, voice call | To do |
 
 ## Run it on your computer
 
@@ -27,23 +28,63 @@ pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
-On Mac and Linux the second line is `source .venv/bin/activate`. Now fill in `TMS_API_KEY` in `.env` and start the app:
+On Mac and Linux the second line is `source .venv/bin/activate`. Now fill in `TMS_API_KEY` in `.env`. With `SARVAM_API_KEY` and `GROQ_API_KEY` the agent also uses AI, without them it reads messages with word lists only. Then start the app:
 
 ```
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/healthz. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one.
+Open http://localhost:8000/healthz. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one or an AI.
 
 ## Put it on a server
 
 The app is made to run on Railway, from the `Dockerfile`.
 
 1. Create a project from this GitHub repo and add a PostgreSQL database to it.
-2. In the app's variables, set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}` and `TMS_API_KEY` to your key.
+2. In the app's variables, set:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+   | `TMS_API_KEY`, `SARVAM_API_KEY`, `GROQ_API_KEY` | Your keys |
+   | `EVAL_ENABLED` | `true` switches on the two test endpoints |
+   | `SECRET_KEY` | Any long random text. It encrypts the TMS keys of testers. Needed when `EVAL_ENABLED` is on |
+
 3. In the app's settings, set the health check path to `/healthz` and generate a domain.
 
-Run one copy only, because the app counts its TMS calls in its own memory.
+Run one copy only, because the app counts its TMS calls and locks its chats in its own memory.
+
+## Test endpoints
+
+They play a customer without a chat window, and work when `EVAL_ENABLED=true`.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/eval/conversations` | `{"awb": "...", "tms_api_key": "..."}` | `{"conversation_id": "...", "messages": [{"text": "..."}]}` |
+| `POST /api/eval/conversations/{id}/messages` | `{"text": "..."}` | `{"messages": [{"text": "..."}]}` |
+
+- The second call answers after the change is saved in the TMS. If the TMS is down for longer than about a minute, the answer says that we are still saving, and we keep trying.
+- An empty `text` means that the customer did not answer. The first time we send a reminder, the second time the desk takes over.
+- After a STOP, `messages` is an empty list.
+- Your TMS key is stored encrypted, never logged, and deleted after 7 days without use.
+
+## How the agent works
+
+The AI only reads. It fills in a small form: what the customer wants, which day, what time. It has no tools, cannot reach the TMS, and never writes to a customer. Everything else is plain code.
+
+1. Save the message and check our STOP list.
+2. Try to read it with word lists. "Yes" or "kal shaam" needs no AI.
+3. If a word is unknown, hide the personal data and ask the AI to fill in the form.
+4. Code turns "parso" into a real date in India time and checks the rules: no Sundays, at most 3 days ahead, a pincode that fits the city.
+5. Repeat the date or address back and ask for a yes. Only a STOP needs no yes.
+6. Save the change in the TMS. The customer reads "Done" only after the TMS has accepted it.
+
+If we do not understand a message, we ask again, the second time with numbered choices. After the third unclear message in a row, or when the customer asks for a person, the desk takes over.
+
+**Two AI services.** Sarvam-105B reads Hindi, Hinglish and Tamil. Groq (gpt-oss-120b) reads English. Each is the backup of the other. If both are down, the word lists do the work alone.
+
+**Personal data.** A word goes to the AI only if it is on our lists of harmless words. Everything else becomes a placeholder: "Flat 302, SBI ATM ke paas, 400021" is sent as `[ADDRESS1], [LANDMARK1] ke paas, [PINCODE1]`. Our code puts the real text back afterwards. Every AI call is stored exactly as it was sent, so it can be checked. We do not claim that the AI services keep nothing. That is why the masking happens on our side.
+
 
 ## How a booking is never made twice
 
@@ -51,16 +92,61 @@ The TMS can do what we asked and then lose its answer, so we cannot tell success
 
 The main test sends 100 bookings to a fake TMS that loses 30% of its answers. Exactly 100 bookings come out. The same run without keys makes 152.
 
+## How good is it?
+
+We play whole chats and look at the result in the TMS: the right change, exactly once, and nothing else.
+
+| Test | Before fixes | Now |
+|---|---|---|
+| The client's 300 sample chats | 291 | 300 |
+| Our 140 harder chats ([evals/hard_cases.jsonl](evals/hard_cases.jsonl)) | **93 (66%)** | 139 (99%) |
+| The same without any AI: samples / harder chats | 282 / not measured | 282 / 107 |
+| 40 single messages kept aside, read by the AI, run once at the end | | 35 (88%) |
+
+**How to read this.** 93 of 140 is the score on chats the agent had never seen. We then fixed what we found, so 139 shows that known faults are gone, not that 99% of new chats go right. No test case was changed to get a better number. For new messages, 93 of 140 and 35 of 40 are the fairer numbers. This is why nothing is saved without a yes, and why unclear chats go to the desk.
+
+Harder chats by language, before and now: English 21 and 30 of 30, Hindi 23 and 30 of 30, Hinglish 18 and 29 of 30, Tamil script 20 and 29 of 29, Tamil in Latin letters 8 and 16 of 16, other languages 3 and 5 of 5.
+
+We also played 20 chats on a local copy of the app with the real AI and the real TMS sandbox. All 20 parcels ended in the right state. In the first run one failed, because the test chat used a pincode that the TMS does not serve.
+
+Repeat the tests without a key and without cost, because the AI answers are saved in the repo:
+
+```
+python -m evals.run samples
+python -m evals.run hard
+python -m evals.run hard --rules
+```
+
+These scores were measured with Sarvam only. Groq's free plan allows 100 calls a day, and the live site needs them.
+
+## Known limits
+
+- One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
+- A small town that is not on our list may be asked for twice.
+- The texts in Tamil and the STOP answers in other Indian languages were not yet checked by native speakers.
+- STOP covers all parcels of a phone number. All test parcels of the sandbox share one number, so for them it covers only the parcel. Otherwise one test would silence all others.
+- If the TMS is down for more than about 30 minutes, a booking needs a person.
+
 ## Code
 
 | File | What it does |
 |---|---|
 | `app/main.py` | Starts the web app and the background worker |
+| `app/eval_api.py` | The two test endpoints |
+| `app/chat.py` | One chat from start to end: read, decide, save, answer |
+| `app/rules.py` | Reads easy messages with word lists |
+| `app/masking.py`, `app/safe_words/` | Hides personal data before the AI sees a message, and finds the language |
+| `app/reader.py`, `app/prompt.txt`, `app/form.py` | Asks the AI to fill in the form, and checks it |
+| `app/decide.py`, `app/questions.py`, `app/state.py` | What to ask, what to save, and when the desk takes over |
+| `app/dates.py` | Turns "parso shaam" into a day and a time the TMS accepts |
+| `app/texts.py`, `app/replies.py` | All sentences to customers in 4 languages, and the check for promises of money |
+| `app/accounts.py` | TMS accounts of testers, with encrypted keys |
 | `app/writes.py` | The write queue: saves, sends and retries every change in the TMS |
 | `app/tms.py` | Talks to the TMS: rate limit, retries, errors |
 | `app/models.py`, `app/db.py` | Database tables and connection |
 | `app/config.py` | Settings |
 | `tests/fake_tms.py` | A stand-in for the TMS that can fail and lose answers |
+| `evals/run.py`, `evals/live.py` | Play the test chats, on the fake TMS or against a running site |
 
 ## AI usage log
 
@@ -71,3 +157,6 @@ I used Claude Code to build this.
 | 23 Dec | Read the client's files, drafted the plan | Set the scope and the rules for the work |
 | 24 Dec | Compared options for the stack, models and voice call | Made the choices, and went against its advice on the voice call, the English model and the number of tries |
 | 24 Dec | Tested the TMS sandbox, drafted the discovery note, wrote the TMS client, write queue and tests | Approved the discovery note before it was published |
+| 24 and 25 Dec | Wrote the conversation agent, its texts in four languages and its tests. Wrote the 140 harder chats, ran all evals, and found and fixed the mistakes | Decided that the AI only fills in a form, how addresses are hidden, when a person takes over, and which AI models are used |
+
+The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

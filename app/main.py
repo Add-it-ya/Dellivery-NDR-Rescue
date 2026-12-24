@@ -6,36 +6,40 @@ Run only one copy of this program. The call counter and the worker live in its m
 import logging
 import threading
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 
+from app import eval_api
+from app.accounts import cipher, client_for, forget_old_keys
+from app.chat import follow_up_silent_customers, tell_waiting_customers
 from app.config import settings
-from app.db import Base, Session, engine
+from app.db import Base, Session, engine, utcnow
 from app.models import TmsWrite
-from app.tms import TmsClient
 from app.writes import send_due
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # it would log every address we call
 log = logging.getLogger("ndr")
 
-tms = TmsClient(settings.tms_base_url, settings.tms_api_key.get_secret_value())
-
-
-def client_for(account: str) -> TmsClient:
-    """The TMS client of an account. There is only our own for now."""
-    return tms
+JOBS = [
+    lambda: send_due(client_for),
+    tell_waiting_customers,  # after send_due, because it tells customers what send_due achieved
+    follow_up_silent_customers,
+    lambda: forget_old_keys(utcnow() - timedelta(days=7)),
+]
 
 
 def run_worker(stop: threading.Event) -> None:
-    """Runs beside the web app. Every 5 seconds it sends the TMS writes that are still waiting."""
+    """Runs beside the web app and does the background jobs every 5 seconds."""
     while not stop.wait(5):
-        try:
-            send_due(client_for)
-        except Exception:
-            log.exception("The worker had a problem. It tries again in 5 seconds.")
+        for job in JOBS:
+            try:
+                job()
+            except Exception:  # one broken job must not stop the others
+                log.exception("A background job failed. It runs again in 5 seconds.")
 
 
 @asynccontextmanager
@@ -48,6 +52,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
+if settings.eval_enabled:
+    cipher()  # if SECRET_KEY is missing, fail now and not when the first tester comes
+    app.include_router(eval_api.router)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -64,4 +71,4 @@ def healthz() -> dict:
     """
     with Session() as session:
         waiting = session.scalar(select(func.count(TmsWrite.id)).where(TmsWrite.status == "pending"))
-    return {"ok": True, "writes_waiting": waiting, "tms_calls": dict(tms.counts)}
+    return {"ok": True, "writes_waiting": waiting, "tms_calls": dict(client_for("own").counts)}

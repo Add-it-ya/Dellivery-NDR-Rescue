@@ -9,10 +9,12 @@ import threading
 import time
 from collections import Counter, deque
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 
 WINDOW = 60  # seconds
+PATIENCE = 65.0  # seconds. "Too many requests" lasts a minute at most, and then there is time for one more call
 
 
 class TmsRejected(Exception):
@@ -105,14 +107,19 @@ class TmsClient:
 
     # Writing
 
-    def write(self, awb: str, action: str, payload: dict, key: str, give_up_after: float = 20.0):
+    def write(self, awb: str, action: str, payload: dict, key: str, give_up_after: float = PATIENCE):
         """Change a parcel. Returns the answer and the number of tries."""
         path = f"/v1/shipments/{quote(awb, safe='')}/{action}"
         return self._call("POST", path, body=payload, key=key, give_up_after=give_up_after)
 
+    def make_test_parcel(self, reason_code: str, language: str) -> str:
+        """Only the sandbox can do this. Returns the number of a new failed delivery."""
+        body = {"reason_code": reason_code, "language": language, "customer_name": "Test Person"}
+        return self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex)[0]["awb"]
+
     # The one place that sends anything
 
-    def _call(self, method, path, params=None, body=None, key=None, background=False, give_up_after=20.0):
+    def _call(self, method, path, params=None, body=None, key=None, background=False, give_up_after=PATIENCE):
         if method != "GET" and not key:
             raise ValueError("A write without a key could be booked twice")
         headers = {"Idempotency-Key": key} if key else None

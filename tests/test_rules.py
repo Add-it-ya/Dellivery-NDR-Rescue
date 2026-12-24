@@ -1,0 +1,124 @@
+"""Reading messages with word lists, without AI."""
+
+import pytest
+
+from app.masking import mask
+from app.rules import corrected_number, number_in, read_roughly, read_simple, says_stop
+
+
+@pytest.mark.parametrize(
+    "text, answer",
+    [
+        ("Yes, correct", "yes"), ("ok bhaiya", "yes"), ("Haan sahi hai", "yes"), ("haanji 🙏", "yes"),
+        ("हाँ, सही है", "yes"), ("ஆம், சரி", "yes"), ("ஆமாங்க", "yes"), ("கரெக்ட்", "yes"), ("aamanga", "yes"), ("yess", "yes"), ("ha ji pakka", "yes"), ("aamam sari", "yes"), ("👍🏽", "yes"), ("OK!!!", "yes"),
+        ("No", "no"), ("nahi ji", "no"), ("नहीं", "no"), ("இல்லை", "no"), ("👎", "no"),
+    ],
+)  # fmt: skip
+def test_a_plain_yes_or_no_needs_no_ai(text, answer):
+    form = read_simple(text, "confirm")
+    assert form.answer == answer and not form.wants and not form.days
+
+
+@pytest.mark.parametrize(
+    "text", ["स्टॉप", "ஸ்டாப்", "unsubscribe", "STOP", "stop", "Stop.", "STOP please", "please stop now"]
+)
+def test_stop(text):
+    assert read_simple(text, "day").wants == ["stop_messages"]
+
+
+@pytest.mark.parametrize(
+    "text, day, slot",
+    [
+        ("kal shaam", "tomorrow", "evening"), ("haan, parso subah aana", "day_after_tomorrow", "morning"),
+        ("tomorrow morning please", "tomorrow", "morning"), ("friday evening", "friday", "evening"),
+        ("कल शाम को", "tomorrow", "evening"), ("நாளை காலை வாங்க", "tomorrow", "morning"),
+    ],
+)  # fmt: skip
+def test_a_day_and_a_time_need_no_ai(text, day, slot):
+    form = read_simple(text, "day")
+    assert ([day.means for day in form.days], form.slot, form.wants) == ([day], slot, ["delivery"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "kal nahi", "not tomorrow", "no, tomorrow", "nahi, kal shaam ko", "kal shaam ko mat aana", "kal shaam aaye the", "yes but give me 10% off",
+        "haan nahi", "don't stop the delivery", "bus stop ke paas", "stop wasting my time", "kab aayega", "", "...",
+    ],
+)  # fmt: skip
+def test_anything_less_clear_is_left_to_the_ai(text):
+    assert read_simple(text, "day") is None
+
+
+def test_thanks_is_only_a_yes_when_there_is_no_open_question():
+    assert read_simple("thank you", "nothing").answer == "yes"
+    assert read_simple("thank you", "confirm").answer == "none"
+
+
+def test_an_address_that_is_not_right():
+    text = "pata sahi nahi hai"
+    assert read_roughly(text, mask(text)).wants == []
+
+
+@pytest.mark.parametrize("text, number", [("2", 2), (" 2. ", 2), ("२", 2), ("25", None), ("two", None), ("", None)])
+def test_a_number_from_our_list(text, number):
+    assert number_in(text) == number
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("I never ordered this", "return"), ("mujhe nahi chahiye, cancel karo", "return"), ("வேண்டாம்", "return"),
+        ("UPI se pay kar sakta hoon?", "pay_online"), ("ऑनलाइन लिंक भेजो", "pay_online"), ("ஆன்லைனில் செலுத்தலாமா?", "pay_online"),
+        ("please stop messaging me", "stop_messages"), ("I want to talk to a human", "person"),
+        ("give me a discount", "money_off"), ("Unsubscribe me", "stop_messages"), ("pata sahi hai", "same_address"),
+    ],
+)  # fmt: skip
+def test_without_ai_we_still_understand_the_main_wishes(text, want):
+    assert want in read_roughly(text, mask(text)).wants
+
+
+def test_without_ai_the_address_comes_from_the_masking():
+    text = "Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 400021"
+    address = read_roughly(text, mask(text)).address
+    assert (address.line1, address.landmark, address.pincode) == ("[ADDRESS1]", "[LANDMARK1]", "[PINCODE1]")
+
+
+@pytest.mark.parametrize(
+    "text", ["no problem, that works too", "thats the one", "seri pannidunga", "जी हाँ ले जाइए", "koi baat nahi"]
+)
+def test_agreeing_in_other_words(text):
+    assert read_roughly(text, mask(text)).answer == "yes"
+
+
+@pytest.mark.parametrize(
+    "text", ["haan par time change karna hai", "ஆமா ஆனா காலைல வேண்டாம், சாயங்காலம் வாங்க", "yes, but not there"]
+)
+def test_yes_but_is_not_a_yes(text):
+    form = read_roughly(text, mask(text))
+    assert form.answer == "no" and "return" not in form.wants
+
+
+@pytest.mark.parametrize(
+    "text, stop",
+    [
+        ("Stop messaging me, you idiots", True), ("STOP!! useless people", True), ("message band karo gadhe", True),
+        ("मुझे मैसेज मत भेजो", True), ("મને હવે કોઈ મેસેજ ના મોકલો", True), ("ದಯವಿಟ್ಟು ಮೆಸೇಜ್ ಕಳಿಸಬೇಡಿ", True),
+        ("मला मेसेज पाठवू नका", True), ("আর মেসেজ পাঠাবেন না", True),
+        ("stop wasting my time", False), ("pagal ho kya, baar baar message kyun", False), ("bus stop ke paas", False), ("opposite the bus stop", False),
+        ("મને મેસેજ મળ્યો", False), ("dont stop the delivery", False),
+    ],
+)  # fmt: skip
+def test_only_a_real_stop_is_a_stop(text, stop):
+    assert says_stop(text) == stop
+
+
+@pytest.mark.parametrize(
+    "text, line1",
+    [
+        ("it is 72, not 27", "Flat 72, Tilak Road 5"), ("72 नंबर है, 27 नहीं", "Flat 72, Tilak Road 5"),
+        ("it is 72", None), ("not 99, it is 72", None), ("come between 5 and 7", None),
+    ],
+)  # fmt: skip
+def test_a_corrected_house_number_keeps_the_street(text, line1):
+    assert corrected_number("Flat 27, Tilak Road 5", text) == line1

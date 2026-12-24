@@ -1,0 +1,305 @@
+"""One chat, from the first message to the last. It connects reading, deciding, saving and answering.
+
+What the customer decided, the writes for the TMS and our answer are stored before we rely on
+them. So after a crash the worker can finish everything that was under way.
+"""
+
+import logging
+import re
+import secrets
+import threading
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DbSession
+
+from app import rules
+from app.accounts import client_for
+from app.config import settings
+from app.dates import find_slot, now_ist
+from app.db import Session, utcnow
+from app.decide import after_saving, decide, digits_of, no_answer, pick, start
+from app.form import Form
+from app.masking import detect_language, mask, restore
+from app.models import AiRequest, Conversation, Event, Message, OptOut, TmsWrite
+from app.reader import ASKED_FOR, Reader
+from app.replies import promises_money, say
+from app.state import State, Step
+from app.tms import TmsClient, TmsRejected, TmsUnavailable
+from app.writes import queue_write, send_parcel
+
+log = logging.getLogger("ndr")
+
+REMIND_AFTER = timedelta(hours=1)  # one reminder, and after the same time again a person takes over
+LONGEST_MESSAGE = 1000  # characters. Nobody types more in a chat, and it protects our AI budget
+
+LANGUAGE_OF_CITY = {
+    "Chennai": "ta", "Coimbatore": "ta", "Patna": "hi", "Lucknow": "hi", "Jaipur": "hi",
+    "Delhi": "hinglish", "Mumbai": "hinglish", "Pune": "hinglish",
+}  # fmt: skip
+
+reader = Reader(settings.sarvam_api_key.get_secret_value(), settings.groq_api_key.get_secret_value())
+_locks: dict[str, threading.Lock] = {}  # one for each chat
+
+
+def start_chat(client: TmsClient, ndr: dict) -> tuple[str, list[str]]:
+    """Open a chat about a failed delivery. Returns its id and our first message."""
+    shipment = client.get_shipment(ndr["awb"]) if ndr.get("status") == "closed" else None
+    with Session.begin() as session:
+        chat = Conversation(
+            id=secrets.token_urlsafe(12),
+            account=client.account,
+            awb=ndr["awb"],
+            ndr=ndr,
+            lang=_first_language(ndr),
+            state={},
+            status="new",
+        )
+        session.add(chat)
+        if _said_stop(session, chat):
+            step = Step(State(stopped=True))
+        else:
+            step = start(ndr, now_ist(), shipment)
+        return chat.id, _answer(session, chat, step)
+
+
+def customer_says(conversation_id: str, text: str) -> list[str]:
+    """Handle one customer message from start to end. Returns our answer: one message, or none."""
+    with _lock_of(conversation_id):  # one message at a time in each chat
+        with Session.begin() as session:
+            chat = session.get_one(Conversation, conversation_id)
+            message = Message(conversation_id=chat.id, who="customer", text=text[:LONGEST_MESSAGE])
+            session.add(message)
+            chat.last_message_at = utcnow()
+            if _said_stop(session, chat):
+                chat.status = "stopped"  # they may have said it in a chat about another parcel
+                return []
+        try:
+            return _handle(chat, message)
+        except Exception:  # whatever went wrong, the customer still gets an answer
+            log.exception("Chat %s has a problem. A person takes over.", conversation_id)
+            with Session.begin() as session:
+                chat = session.get_one(Conversation, conversation_id)
+                state = State.model_validate(chat.state).model_copy(update={"with_team": True})
+                return _answer(session, chat, Step(state, [("to_team", {})]))
+
+
+def _handle(chat: Conversation, message: Message) -> list[str]:
+    # The AI and the TMS can take seconds, so no database connection is kept open here.
+    state, form, language = _understand(chat, message.text)
+    client = client_for(chat.account)
+    step = decide(state, form, chat.ndr, now_ist(), _is_served(client, form))
+    with Session.begin() as session:
+        session.get_one(Conversation, chat.id).lang = language
+        session.get_one(Message, message.id).form = form.model_dump(mode="json")
+    return _carry_out(client, chat.id, step, decision=f"{chat.id}-{message.id}")
+
+
+def _carry_out(client: TmsClient, conversation_id: str, step: Step, decision: str) -> list[str]:
+    """Save the decision, send its writes to the TMS, and answer with what really happened."""
+    with Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        if step.state.stopped:  # our own list comes first, it must work even when the TMS is down
+            session.merge(OptOut(account=chat.account, person=person_of(chat.ndr)))
+        if not step.writes:
+            return _answer(session, chat, step)
+        writes = [
+            queue_write(session, chat.awb, action, payload, decision, chat.account) for action, payload in step.writes
+        ]
+        _remember(session, chat, step.state)
+        chat.waiting_for = (chat.waiting_for or []) + [write.id for write in writes]
+
+    send_parcel(client, chat.awb)
+    with Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        told = _tell_result(session, chat)
+        if told is not None:
+            return told
+        # The TMS is slow. The worker goes on trying, and answers when it is done. Only after a STOP
+        # there is no later answer, so that one is confirmed now.
+        if step.state.stopped:
+            chat.waiting_for = None
+        return _answer(session, chat, Step(step.state, [("stopped" if step.state.stopped else "saved_waiting", {})]))
+
+
+def _tell_result(session: DbSession, chat: Conversation) -> list[str] | None:
+    """Answer once the TMS has replied to every write we wait for. None: it has not."""
+    waiting = select(TmsWrite).where(TmsWrite.id.in_(chat.waiting_for)).order_by(TmsWrite.id)
+    writes = session.scalars(waiting).all()
+    if any(write.status == "pending" for write in writes):
+        return None
+    chat.waiting_for = None
+    results = [(write.action, write.error) for write in writes]
+    return _answer(session, chat, after_saving(State.model_validate(chat.state), results, now_ist()))
+
+
+# What the background worker does
+
+
+def tell_waiting_customers() -> None:
+    """Send the answers that had to wait for a slow TMS."""
+    with Session() as session:
+        waiting = session.scalars(select(Conversation.id).where(Conversation.waiting_for.is_not(None))).all()
+    for conversation_id in waiting:
+        lock = _lock_of(conversation_id)
+        if lock.acquire(blocking=False):  # if a web request holds it, that request answers
+            try:
+                with Session.begin() as session:
+                    chat = session.get_one(Conversation, conversation_id)
+                    if chat.waiting_for:
+                        _tell_result(session, chat)
+            finally:
+                lock.release()
+
+
+def follow_up_silent_customers() -> None:
+    """One reminder when a customer does not answer. After that the desk takes over. We do not spam."""
+    silent_since = utcnow() - REMIND_AFTER
+    silent = select(Conversation.id).where(
+        Conversation.status == "open",
+        Conversation.waiting_for.is_(None),
+        Conversation.last_message_at < silent_since,
+    )
+    with Session() as session:
+        silent_chats = session.scalars(silent).all()
+    for conversation_id in silent_chats:
+        customer_is_silent(conversation_id, silent_since)
+
+
+def customer_is_silent(conversation_id: str, since: datetime | None = None) -> list[str]:
+    with _lock_of(conversation_id), Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        if since and chat.last_message_at > since:
+            return []  # they answered while we waited for the lock
+        if chat.status != "open":
+            return []
+        return _answer(session, chat, no_answer(State.model_validate(chat.state), now_ist()))
+
+
+# Reading
+
+
+def _understand(chat: Conversation, text: str) -> tuple[State, Form, str]:
+    """What the message means, and the language to answer in. Numbers and simple words need no AI."""
+    state = State.model_validate(chat.state)
+    language = detect_language(text)
+    if language == "other":
+        wants = ["stop_messages"] if rules.says_stop(text) else []  # a STOP counts in every language
+        return state, Form(language="other", wants=wants), chat.lang
+    answer_in = language or chat.lang
+
+    number = rules.number_in(text)
+    if number and number <= len(state.choices):
+        return *pick(state, number), answer_in
+    form = rules.read_simple(text, state.asked)
+    if form:
+        return state, form, answer_in
+
+    masked, form = mask(text), None
+    can_be_read = re.search(r"\w", re.sub(r"\[UNKNOWN\d+\]", "", masked.text))
+    if can_be_read or state.asked in ASKED_FOR:  # if every word is hidden, the AI could only guess
+        form, calls = reader.read(masked.text, state.asked, language)
+        with Session.begin() as session:
+            session.add_all(AiRequest(conversation_id=chat.id, **vars(call)) for call in calls)
+    if form is None or form == Form(language=form.language):  # both AI services failed, or found nothing
+        rough = rules.read_roughly(text, masked)
+        form = rough.model_copy(update={"language": form.language}) if form else rough
+    _correct(form, text, state)
+    for part, value in form.address.model_dump(exclude_none=True).items():
+        setattr(form.address, part, restore(value, masked.hidden))
+    if "new_address" in form.wants and state.wish.address and state.wish.address.line1:
+        form.address.line1 = rules.corrected_number(state.wish.address.line1, text) or form.address.line1
+    if form.language == "other" and (language in ("en", "hinglish", "ta") or not can_be_read):
+        form.language = language or "en"  # our word lists know these better than the AI
+    if form.language == "ta" and language is None:
+        answer_in = "ta"  # Tamil in Latin letters, with words that are not on our list
+    return state, form, answer_in
+
+
+def _correct(form: Form, text: str, state: State) -> None:
+    """Mistakes that the AI really made in our tests, and that would save something wrong."""
+    if not any(day.is_wanted for day in form.days):
+        # "फ़ोन बंद था। कल शाम को भेज दीजिए": the AI can take कल for yesterday, but the second part alone is clear.
+        parts = [rules.read_simple(part, state.asked) for part in re.split(r"[.,!?।\n]", text)]
+        clear = next((simple for simple in parts if simple and simple.days), None)
+        if clear:
+            form.days, form.slot = clear.days, clear.slot or form.slot
+    if form.slot is None and state.asked in ("slot", "confirm", "change"):  # "nobody came! around 3 pm please"
+        form.slot = (find_slot(text) or [None])[0]
+    # An opt-out cannot be undone. So when the customer is only angry, or wants a delivery but no phone calls,
+    # the message itself must ask for no more messages.
+    unlikely = form.manner == "abusive" or "delivery" in form.wants
+    if "stop_messages" in form.wants and unlikely and not rules.says_stop(text):
+        form.wants.remove("stop_messages")
+    if form.manner == "off_topic" and rules.says_stop(text):  # "unsubscribe me"
+        form.wants.append("stop_messages")
+
+
+def _is_served(client: TmsClient, form: Form) -> bool | None:
+    """Does the TMS deliver to the new pincode? None: there is no full pincode, or the TMS did not answer."""
+    pincode = digits_of(form.address.pincode or "")
+    if len(pincode) != 6:
+        return None
+    try:
+        return client.check_pincode(pincode)["serviceable"]
+    except TmsRejected:
+        return False
+    except TmsUnavailable:
+        return None  # the TMS checks it once more when we save the address
+
+
+# Answering
+
+
+def _answer(session: DbSession, chat: Conversation, step: Step) -> list[str]:
+    """Save the state together with our answer. This is the only place that writes to a customer as the agent."""
+    if not step.state.stopped and _said_stop(session, chat):  # they said it in a chat about another parcel
+        step = Step(step.state.model_copy(update={"stopped": True}))
+    lines = []
+    for text, facts in step.say:
+        facts = {"brand": chat.ndr["brand"], "amount": chat.ndr["cod_amount"]} | facts
+        number = f"{facts.pop('number')}. " if "number" in facts else ""
+        lines.append(number + say(text, chat.lang, **facts))
+    answer = "\n".join(lines)
+    if promises_money(answer):  # our own texts never do, but we repeat the customer's address
+        log.error("Blocked an answer in chat %s", chat.id)
+        step.state.with_team, answer = True, say("to_team", chat.lang)
+
+    _remember(session, chat, step.state)
+    if not answer:
+        return []
+    session.add(Message(conversation_id=chat.id, who="agent", text=answer))
+    chat.last_message_at = utcnow()
+    return [answer]
+
+
+def _remember(session: DbSession, chat: Conversation, state: State) -> None:
+    chat.state = state.model_dump(mode="json")
+    if chat.status != state.status:
+        chat.status = state.status
+        session.add(Event(awb=chat.awb, kind=f"chat_{state.status}", detail={"conversation": chat.id}))
+
+
+def _first_language(ndr: dict) -> str:
+    """The language of our first message. After that we use the customer's."""
+    preferred = ndr["customer"].get("preferred_language")
+    if preferred in ("en", "hi", "hinglish", "ta"):
+        return preferred
+    return LANGUAGE_OF_CITY.get(ndr["address"]["city"], "en")
+
+
+def person_of(ndr: dict) -> str:
+    """STOP counts for the phone number, so it covers every parcel of this person.
+
+    Test parcels made in the sandbox all share one phone number, so there it counts for the parcel.
+    """
+    is_test_parcel = re.fullmatch("DLVS[0-9A-F]{8}", ndr["awb"])
+    return ndr["awb"] if is_test_parcel else ndr["customer"]["phone"]
+
+
+def _said_stop(session: DbSession, chat: Conversation) -> bool:
+    return session.get(OptOut, (chat.account, person_of(chat.ndr))) is not None
+
+
+def _lock_of(conversation_id: str) -> threading.Lock:
+    return _locks.setdefault(conversation_id, threading.Lock())

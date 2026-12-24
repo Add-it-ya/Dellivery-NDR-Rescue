@@ -1,0 +1,20 @@
+# Words that show where an address is. Alone they stay visible ("house no is missing"),
+# next to a name or a number they are hidden with it.
+# A plus means that the words before it belong to the name, as in "Old Market Road".
+
+# house and building
+house flat plot door room shop block wing sector phase gate floor building bldg bungalow qtr quarter quarters ward tower khasra survey
+makaan makan gali gully galli मकान फ्लैट फ़्लैट प्लॉट गली दुकान ब्लॉक सेक्टर मंजिल मंज़िल बिल्डिंग வீடு வீட்டு ஃப்ளாட் பிளாட் பிளாட்டு கதவு மாடி பிளாக் veedu
++apartment +apartments +apts +apt +society +soc +heights +residency +enclave +villa +villas +complex +mansion +plaza +towers +bhavan +bhawan +niwas +sadan +chawl +chambers
++अपार्टमेंट +सोसायटी +सोसाइटी +भवन +निवास +டவர் +அபார்ட்மெண்ட்* +குடியிருப்பு*
+
+# streets and areas
++road +rd +street +st +lane +marg +avenue +cross +chowk +circle +crossing +nagar +colony +vihar +layout +extension +extn +garden +gardens +puram +pura +pur +wadi +pally +palya
++galli +path +lines +cantt +mohalla +village +township +junction +रोड +सड़क +मार्ग +नगर +कॉलोनी +कालोनी +विहार +चौक +मोहल्ला +गाँव +गांव +नाका +naka +peth +ganj +bagh +kunj +chawk +पेठ +गंज +बाग
++தெரு* +சாலை* +ரோடு* +ரோட்* +நகர்* +நகரில்* +காலனி* +சந்து* +theru +salai
+
+# places that people use as a landmark
+main stage park market bazaar bazar temple mandir masjid mosque church gurudwara dargah school college hospital clinic station stop stand metro atm bank hotel
+restaurant dhaba bakery medical chemist pharmacy store stores showroom office pump petrol theatre cinema stadium mall lake tank bridge flyover tree ground hall library
+मंदिर मस्जिद चर्च स्कूल कॉलेज अस्पताल स्टेशन बैंक एटीएम होटल पार्क बाज़ार बाजार डाकघर पंप पुल तालाब मैदान थाना
+கோவில்* கோயில்* பள்ளி* பள்ளிக்கூட* மருத்துவமனை* ஆஸ்பத்திரி* வங்கி* ஏடிஎம்* பூங்கா* நிலையம்* ஸ்டேஷன்* ஹோட்டல்* மசூதி* சர்ச்* kovil koil palli

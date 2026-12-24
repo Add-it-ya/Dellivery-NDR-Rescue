@@ -9,7 +9,15 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///local.db"  # the server sets this to the address of its Postgres
     tms_base_url: str = "https://d2fx6o52qv8n2b.cloudfront.net"
-    tms_api_key: SecretStr = SecretStr("")  # SecretStr prints as ****, so it cannot leak into a log
+
+    # SecretStr prints as ****, so these cannot leak into a log
+    tms_api_key: SecretStr = SecretStr("")
+    sarvam_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+
+    # The two test endpoints for the jury. A tester's TMS key is stored encrypted with secret_key.
+    eval_enabled: bool = False
+    secret_key: SecretStr = SecretStr("")
 
 
 settings = Settings()

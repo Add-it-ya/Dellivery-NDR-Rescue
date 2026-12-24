@@ -40,6 +40,7 @@ class FakeTms:
         self.stuck_date = None  # calls that ask for this date fail, all others work
         self.clock = FakeClock()
         self.parcels: dict[str, dict] = {}
+        self.ndrs: dict[str, dict] = {}  # the failed delivery of each parcel
         self.answers: dict[str, dict] = {}  # the first answer given for each key
         self.calls_in_minute = Counter()
         self._luck = random.Random(7)  # the same "luck" on every run
@@ -50,16 +51,32 @@ class FakeTms:
         transport = httpx.MockTransport(self._handle)
         return TmsClient("http://tms.test", "test-key", account, limiter=limiter, transport=transport)
 
-    def add_parcel(self, awb: str) -> str:
+    def add_parcel(
+        self, awb: str, reason="CUSTOMER_NOT_REACHABLE", remark="Phone switched off, no answer at door",
+        language=None, city="Mumbai", pincode="400013", brand="Wakefit", phone="9000000001",
+    ) -> str:  # fmt: skip
+        address = {"line1": "108, Civil Lines", "city": city, "pincode": pincode}
         self.parcels[awb] = {
             "awb": awb,
             "status": "NDR",
             "payment_mode": "COD",
             "payment_link": None,
-            "address": {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"},
+            "address": address,
             "next_attempt": None,
             "opted_out": False,
             "timeline": [],
+        }
+        self.ndrs[awb] = {
+            "ndr_id": f"NDR-{awb}",
+            "awb": awb,
+            "brand": brand,
+            "reason_code": reason,
+            "courier_remark": remark,
+            "attempt_no": 1,
+            "payment_mode": "COD",
+            "cod_amount": 399,
+            "customer": {"name": "Test Person", "phone": phone, "preferred_language": language},
+            "address": address,
         }
         return awb
 
@@ -77,7 +94,17 @@ class FakeTms:
             stuck = self.stuck_date and self.stuck_date.encode() in request.content
             if self.down or stuck or self._luck.random() < self.fail:
                 return _error(500, "INTERNAL")
-            parts = request.url.path.split("/")  # /v1/shipments/{awb} or /v1/shipments/{awb}/{action}
+            parts = request.url.path.split("/")  # for example /v1/shipments/{awb}/{action}
+            if parts[2] == "ndr":
+                ndr = self.ndrs.get(request.url.params["awb"])
+                solved = ndr and self.parcels[ndr["awb"]]["status"] in ("REATTEMPT_SCHEDULED", "RTO_CONFIRMED")
+                return httpx.Response(
+                    200, json={"data": [ndr | {"status": "closed" if solved else "open"}] if ndr else []}
+                )
+            if parts[2] == "pincodes":
+                valid = len(parts[3]) == 6
+                served = valid and parts[3] not in NOT_SERVED
+                return httpx.Response(200, json={"pincode": parts[3], "valid": valid, "serviceable": served})
             parcel = self.parcels.get(parts[3])
             if parcel is None:
                 return _error(404, "NOT_FOUND")

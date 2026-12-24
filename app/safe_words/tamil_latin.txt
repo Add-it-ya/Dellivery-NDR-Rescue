@@ -1,0 +1,45 @@
+# Tamil words in Latin letters that an AI may see. No names of people, places, shops or brands.
+# A star means "with any ending".
+
+# yes, no and small words
+aam aama* aamaam amam aamam amma* sari seri sariya* seriya* illa illai illainga illa* vendam venda venaam vena vendaam venum* vendum* venumna idhu ithu idha itha indha intha adhu athu adha atha andha antha
+anga inga enga engha enna ennachu ennanga yen edhuku ethuku eppo eppothu epo eppadi epdi yaar yaaru yar evlo evvalavu oru onnu rendu moonu naalu anju aaru ezhu ettu onbadhu pathu
+muthal mudhal adutha aduththa appuram apram aprom apuram piragu appo appadi apdi ippo ipo ippa ippadi mattum kooda dhan dhaan thaan dhana thana aana aanal adhanala athanala konjam konjum romba rumba
+nalla nallathu unmai poi thappu thavaru marubadiyum marupadiyum thirumba thirumbi innum ini inime inimel udane seekiram seekram sikiram vegama vanakkam anna anne thambi saar ayya varaikum varai mathiri pathi
+
+# me, you, we
+naan nan enaku enakku ennoda ennudaya engal engalukku engaluku naanga nanga namma neenga ninga nee unga ungal ungaluku ungalukku unaku unakku avar avanga avan aval
+
+# verbs
+vaa vaanga vanga vaangaa vaango varalaam varalam varalai varala varavillai varum varuven varuvanga varuveenga varuva varudhu vandhu vandu vanthu vandha vandhaa vanthaa vandhanga vandhutten po ponga pogalam poga poiten ponen porom poren
+kondu kondaanga kondanga kodunga kodu kuduthaal kudunga kudu koduthal thaanga tharen anuppu anuppunga anuppungal anupunga anupu anuppa anuppiten edu edunga edukala edukka eduthu seiya seiyunga seyyunga seiyala seiyathinga
+pannu pannunga pannungal pannala pannalai pannalam pannen panniten pannitu panna panrom panren pannaadheenga pannathinga sollu sollunga sonna sonnen sollala kelu kelunga kekala paaru paarunga paathu parunga iru irunga irukken iruken
+irukku iruku irundhen irunthen irundhaa irukka irukkeenga irukinga iruppen irupen irukkom irukkaanga aachu aagum aaguma mudiyum mudiyala mudiyathu mudiyuma mudiyadhu mudinjathu kidaikkum vaangikiren vaangikkaren vangikaren vaangaren
+vaangala pesanum pesunga pesa pesalam theriyum theriyala theriyadhu theriyathu puriyala purinjudha nenaikiren niruthunga niruthu vidu vidunga velai kaathirukken maathunga maathu mathunga mathanum kooptu koopidunga kupidunga
+marandhuten mannikkavum manichidunga mannichudunga thoongiten saapidu saapta badhil yezhudhu jeichathu jeichanga jeyichanga
+
+# delivery, day and time
+porul naalai naalaiku naalaikku nalaiku nalaikku nalaki naalaki naalaikke nalai maruna marunaal naal naala naatkal indru inniku innaiku innaikku inaiku innikku netru nethu naethu
+kaalai kaalaila kaalaiyil kalaila kalaiyil madhiyam mathiyam madhyam mathiyaanam maalai maalaila maalaiyil malaila saayangaalam sayangalam sayandhiram saayandhiram iravu raathiri rathiri nerathula neram nerathil mani manikku maniku
+vaaram vaarathula maasam maadham thedhi thethi thingal sevvai sevvaai budhan pudhan viyazhan viyalan velli vellikizhamai vellikilamai sanikizhamai sanikilamai gnayiru nyayiru kizhamai kilamai leavu munnadi munna pinnadi
+
+# home, family, address and money, without any name
+veedu veetla veetula veettula veettil veetuku veettuku velila veliya veliyoor veliyur ooruku oorla oor ulla appa akka thangachi manaivi kanavar purushan pondatti paiyan ponnu kozhandhai paati thatha maama maami athai kalyanam
+mugavari vilasam idam edam pakkathula pakkam pakathula aruge arugil edhiril edhire ethirla pazhaya pudhu puthu muzhu panam panatha kaasu kasu rokkam rooba rubaai vilai thallupadi kuraichu kuraiya jaasthi adhigam ilavasam kattuven katren
+
+# polite, angry and everyday life
+dhayavu dhayavuseidhu dayavu seidhu nandri nanri magizhchi sandhosham kovam thollai thondharavu thondaravu mosam mosama mosamana muttal muttaal thirudan thirudanga yemathuringa ematha vetkam pugaar seidhi mazhai veyil saapadu thanni
+udambu kaaichal payanam kadai kadaikku vazhi peru peyar periya chinna vera veru avasaram mukkiyam kaaranam prachanai kelvi mozhi
+
+# more everyday words, found by testing
+yaarum pannave thiruppi eduthukonga kammi anupadheenga anuppadheenga summa kitta onnum edhuvum ethuvum yaarume kaattu eduthukkonga eduthutu poidunga vechirunga vachirunga sonnanga ketten kettanga kudukka kodukka vandhiruken vandhiduven
+
+# words that were missing in the hard test chats and in our own word lists
+naalanniku naalannikku naalaiki naaliku innaiki iniki inru mela melae mele paravala paravalla paravaillai paravayilla ku la ellam ellaam ellathaiyum
+maathala adhe adhey athey thaane dhaane thane pannidren pannidunga pannidalam pannikalam panniduven pannidaren pannren katturen kattren katta kattalam
+kattidren irukum irukkum irundhuchu irundhuchi kaila kaiyila vechikonga saayangalam sayangaalam saayandharam sayandharam saayanthiram mathiyanam
+madhiyanam podhum pothum vandhudunga vandhidunga vaangikalam kodukanum mudinja puthan chevvai thingatkizhamai sevvaikizhamai budhankizhamai
+viyazhakizhamai nyayitrukizhamai kalichu kazhichu kazhithu venalum eppa amanga seringa saringa enakkum anuppidunga anupidunga kuduthudunga maathidunga
+maathanum varanum varamudiyuma irundha kidaikala kidaikkala vaangitten edukkala varamatten matten maaten sollidunga koopidatheenga pannuren varren
+vareenga ille thappa
+venam mudiyathu mudiyaadhu

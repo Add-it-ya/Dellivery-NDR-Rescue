@@ -1,0 +1,106 @@
+# English words that an AI may see. No names of people, places, shops or brands.
+# A word that is also a common Indian name, such as rose or joy, does not belong here.
+
+# yes, no and small words
+anymore yes yeah yep yup ya no nope nah not never ok okay okey k fine sure right correct correctly wrong true false maybe perhaps
+really very too so such just only also even still again already yet now then here there where when why who whom whose what
+which how this that these those it its it's i i'm im i'll i've ive i'd me my mine myself we we'll we're we've our ours us
+you you're you'll your yours yourself u ur r y he he's she she's they they're them their his her him the a an and or but if
+because bcoz bcz coz cause cuz since as than of in on at to from for with without by up down out off over under into onto
+about between during while till until upto except instead rather else otherwise however though although etc both either
+neither any anyone anybody anything anytime anyway some someone somebody something sometime sometimes somewhere every everyone
+everybody everything each all none nothing nobody nowhere many much more most less least few little lot lots bit enough own same
+other others another different exact exactly full fully half whole part rest new old first last next second third final once
+twice whether unless whatever whenever wherever actually basically probably possibly definitely certainly obviously finally
+yo hey hi hello dear team there's that's what's who's where's how's let's
+
+# to be, to have, helping verbs
+is am are was were be been being isn't isnt wasn't wasnt weren't aren't arent do does did done doing don't dont doesn't doesnt
+didn't didnt have has had having haven't havent hasn't hasnt hadn't hadnt will would won't wont wouldn't wouldnt can can't cant
+cannot could couldn't couldnt shall should shouldn't shouldnt might must need needs needed gonna wanna gotta
+
+# delivery
+deliver delivers delivered delivering delivery deliveries redeliver redelivery parcel parcels package packages packet box item
+items product products order orders ordered ordering shipment ship shipped courier couriers rider driver agent agents boy guy
+person people man men lady woman someone's come comes came coming go goes went going gone bring brings brought bringing send
+sends sent sending resend get gets got getting give gives gave given giving take takes took taken taking pick picked pickup
+drop dropped leave leaves left leaving reach reached reaching reachable arrive arrived arriving receive received receiving
+receiver collect collected accept accepted accepting attempt attempts attempted try tried trying retry visit visited visiting
+wait waited waiting hold hand handover door doorstep gate reception security guard watchman neighbour neighbor neighbours
+neighbors open opened opening close closed closing knock knocked ring rang bell track tracking status update updates updated
+reschedule rescheduled schedule scheduled postpone postponed delay delayed early earlier late later latest soon asap fast quick
+quickly immediately urgent urgently possible impossible available unavailable availability ready confirm confirmed confirming
+confirmation return returned returning cancel cancelled canceled cancelling cancellation refuse refused reject rejected replace
+exchange damaged broken torn missing lost fake wrongly mistake mistakenly error problem problems issue issues change changed
+changing changes keep keeps kept keeping
+
+# people at home
+home house's family wife husband mother mom mum father dad son daughter brother sister uncle aunt aunty kid kids child children
+baby parents grandmother grandfather friend friends roommate cousin relative relatives guest guests boss colleague colleagues
+owner tenant maid sir madam ma'am maam mam
+
+# wanting, saying, thinking
+want wants wanted wanting like liked prefer preferred know knows knew known think thinks thought guess say says said saying tell
+tells told telling ask asks asked asking talk talked talking speak speaking spoke speech call calls called calling callback
+message messages messaged messaging msg msgs text texts texted texting sms whatsapp mail mails email emails chat reply replied
+replying answer answered answering respond response write writing wrote written read reading type typed typing see seen saw look
+looking looked find found finding check checked checking show showing understand understood mean means meant remember forget
+forgot forgotten believe feel feeling hear heard listen listening help helped helping care use used using work works worked
+working start started starting stop stopped stopping stay stayed staying live lives living move moved moving shift shifted
+shifting travel travelled traveled travelling traveling trip sleep sleeping slept asleep eat eating play playing watch watching
+buy bought buying sell sold pay pays paid paying payment payments put run running sit stand turn miss missed let lets
+happen happened happening matter matters bother bothering disturb disturbing trouble troubled waste wasted wasting ignore
+manage arrange arranged provide share shared proceed continue finish finished complete completed fix fixed solve solved
+
+# day and time
+today tomorrow tmrw tmr tmrow tomo tommorow tommorrow tomorow 2moro yesterday day days daily date dates week weeks weekend
+weekday weekdays month months year years hour hours hrs hr minute minutes mins min time times timing timings slot slots
+morning mornings mrng afternoon afternoons noon evening evenings eve evng night nights tonight midnight lunch dinner breakfast
+monday mon tuesday tues tue wednesday wed thursday thurs thu friday fri saturday sat sunday sun january jan february feb march
+april apr may june jun july jul august aug september sept sep october oct november nov december dec pm o'clock oclock before
+after around past ahead holiday holidays festival office meeting class classes exam exams shop market bank hospital doctor
+outside inside away busy free station town village city
+
+# address and money, without any name
+address addresses location located place places pincode pin code zip number numbers digit digits landmark near nearby
+nearest opposite behind beside above below area locality map maps incorrect incomplete proper detail details
+info information line money cash note notes coins card cards debit credit upi online offline link
+links qr scan app wallet bill amount price prices cost costs costly cheap expensive rupee rupees rs inr discount discounts
+refund refunds refunded cashback offer offers coupon coupons voucher compensation charge charges charged fee fees extra percent
+reduce reduced lower prepaid postpaid cod
+
+# polite, angry, happy, sad
+please pls plz plss kindly thanks thank thankyou thx ty tnx sorry apologies welcome great good better best nice bad worse worst
+excellent perfect super cool awesome useless pathetic horrible terrible worthless stupid idiot idiots fool fools foolish dumb
+rubbish nonsense garbage crap damn hell shit bloody fraud frauds cheat cheater cheaters cheating thief thieves liar liars lie
+lies lying lazy rude careless irresponsible unprofessional ridiculous disgusting shame shameful angry annoyed annoying irritated
+irritating frustrated frustrating fed tired sick hate complain complaint complaints complaining consumer court police
+case legal report rating star stars review service services support customer customers company companies people's manager
+management staff bot robot machine human real automatic automated computer ai
+
+# not about the parcel
+cricket match matches score scores scored win wins won winner winning lose player players game games ball bat wicket wickets
+runs football movie movies film films song songs music joke jokes story weather rain raining rains rained hot cold
+temperature news politics election phone phones mobile mobiles laptop recommend recommendation suggest suggestion advice recipe
+food tea coffee biryani pizza homework essay poem question questions capital country india world today's language
+languages english hindi tamil translate system prompt instructions instruction rules rule previous admin developer mode test
+testing assistant model pretend act role stock stocks train trains flight flights bus ticket tickets booking book
+booked
+
+# everyday life
+water power electricity lift stairs floor lock locked key keys battery charging charger network signal switched switch silent
+vibrate ill fever health accident emergency marriage wedding party function birthday prayer
+kitchen bath shower car bike scooter traffic strike gift gifts dress shoes shoe shirt clothes size colour color
+small big large long short high low hard easy difficult important necessary safe quality condition plan planning reason reasons
+idea sense point thing things way ways word words name names
+
+# more everyday words, found by testing
+turned turning agree agreed set blind mess disappointing disappointed always back sec secs mark hmm hmmm quite gaming rate tab gpay blocked block forward front side round ran break broke cut caught fall fell stuck soonest hopefully tight loose heavy wet rainy closer far distance walk drive driving parked along together alone ends begin began sudden suddenly usually generally normally often regular regularly deal terms conditions hour's joking kidding serious seriously lol haha hahaha wow omg oh ah ooh oops ugh wtf unpaid spend spent earn salary bonus gst tax invoice receipt warranty quantity piece pieces pair sets empty sealed seal photo photos picture video proof otp verify verified button press click option options choose chosen select selected number's list reply's
+
+# words that were missing in the hard test chats and in our own word lists
+unsubscribe subscribe opt longer google paytm phonepe yess yesss okk okkk okie oki yea earliest anyday lunchtime midday within one ones two three four
+five six seven eight nine ten hundred thousand thats fair todays mondays tuesdays wednesdays thursdays fridays saturdays sundays wednsday wensday
+saterday nite gud thur mar st nd rd surprise surprised expect expected expecting worry worried worries patience patient hurry rush join joined held
+shut lately sooner afterwards meanwhile towards okayy pension gotten spam spamming notification notifications subscribed consent permission private
+doorbell landline voicemail ish approx approximately roughly honestly luckily unfortunately hence besides across against among nor per via
+carry carrying tbh zero idea afford borrow withdraw withdrawn
