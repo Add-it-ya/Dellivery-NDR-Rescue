@@ -9,11 +9,11 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 | Requirement | State |
 |---|---|
 | M1 Discovery note | Done |
-| M2 TMS integration: retries, rate limit, pages, no double bookings | Built and tested, not live yet |
-| M3 Conversation agent in English, Hindi, Hinglish and Tamil | Built and tested, not live yet |
-| M4 Write-back and timeline | Write-back built, timeline page to come |
+| M2 TMS integration: polling and webhook, retries, rate limit, pages, no double bookings | Live |
+| M3 Conversation agent in English, Hindi, Hinglish and Tamil | Live |
+| M4 Write-back and timeline | Write-back live. The timeline is built, its page comes with the console |
 | M5 Ops console | To do |
-| M6 Safety: masking, STOP, no promises of money | Built and tested, not live yet |
+| M6 Safety: masking, STOP, no promises of money | Live |
 | G1 Eval and cost | Eval built, page and cost to come |
 | G2 brand settings, voice call | To do |
 
@@ -54,6 +54,10 @@ The app is made to run on Railway, from the `Dockerfile`.
 
 Run one copy only, because the app counts its TMS calls and locks its chats in its own memory.
 
+4. Tell the TMS where to send its webhook. This is optional, the app finds everything without it. Send `POST /v1/webhooks` to the TMS with `{"url": "https://<your domain>/webhooks/ndr"}`.
+
+`/healthz` shows how many failed deliveries the app knows, when it last read the list, and how many webhooks came.
+
 ## Test endpoints
 
 They play a customer without a chat window, and work when `EVAL_ENABLED=true`.
@@ -85,6 +89,16 @@ If we do not understand a message, we ask again, the second time with numbered c
 
 **Personal data.** A word goes to the AI only if it is on our lists of harmless words. Everything else becomes a placeholder: "Flat 302, SBI ATM ke paas, 400021" is sent as `[ADDRESS1], [LANDMARK1] ke paas, [PINCODE1]`. Our code puts the real text back afterwards. Every AI call is stored exactly as it was sent, so it can be checked. We do not claim that the AI services keep nothing. That is why the masking happens on our side.
 
+## How new failed deliveries come in
+
+The app asks the TMS once a minute. The webhook drops events, so it only makes the app ask sooner. Its content is not read, because anyone could send one.
+
+- New ones are at the end of the list. So each time we read the last page, go back until a page brings nothing new, and read one more page of the full list. After about 40 minutes the full list was read.
+- The id of a failed delivery is the primary key of our table, saved together with its chat. So the database itself refuses a second chat, also when two come at the same moment.
+- Only deliveries that failed in the last 24 hours get a chat. Older ones are saved for the desk.
+- Reading the list may use only 15 of our 28 calls a minute and never waits for a free one. Customers go first.
+
+**When a person takes over a chat,** the agent is silent until it gets the chat back. A STOP still works at any time.
 
 ## How a booking is never made twice
 
@@ -109,6 +123,8 @@ Harder chats by language, before and now: English 21 and 30 of 30, Hindi 23 and 
 
 We also played 20 chats on a local copy of the app with the real AI and the real TMS sandbox. All 20 parcels ended in the right state. In the first run one failed, because the test chat used a pincode that the TMS does not serve.
 
+The same 20 chats on the live site: 19 of 20. "Cash nahi hai abhi, upi se kar du?" (no cash now, can I use UPI?) was read as cash. The evals could not show it, because they repeat one saved AI answer, and that one was right. It is fixed in code, and the chat now ends right on the live site.
+
 Repeat the tests without a key and without cost, because the AI answers are saved in the repo:
 
 ```
@@ -126,6 +142,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 - The texts in Tamil and the STOP answers in other Indian languages were not yet checked by native speakers.
 - STOP covers all parcels of a phone number. All test parcels of the sandbox share one number, so for them it covers only the parcel. Otherwise one test would silence all others.
 - If the TMS is down for more than about 30 minutes, a booking needs a person.
+- If several hundred deliveries fail in the same minute, the last of them can wait up to 40 minutes for their chat.
 
 ## Code
 
@@ -134,6 +151,8 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/main.py` | Starts the web app and the background worker |
 | `app/eval_api.py` | The two test endpoints |
 | `app/chat.py` | One chat from start to end: read, decide, save, answer |
+| `app/intake.py` | Finds new failed deliveries in the TMS and opens a chat for each |
+| `app/timeline.py` | Everything that happened to one parcel, as one list |
 | `app/rules.py` | Reads easy messages with word lists |
 | `app/masking.py`, `app/safe_words/` | Hides personal data before the AI sees a message, and finds the language |
 | `app/reader.py`, `app/prompt.txt`, `app/form.py` | Asks the AI to fill in the form, and checks it |
@@ -158,5 +177,6 @@ I used Claude Code to build this.
 | 24 Dec | Compared options for the stack, models and voice call | Made the choices, and went against its advice on the voice call, the English model and the number of tries |
 | 24 Dec | Tested the TMS sandbox, drafted the discovery note, wrote the TMS client, write queue and tests | Approved the discovery note before it was published |
 | 24 and 25 Dec | Wrote the conversation agent, its texts in four languages and its tests. Wrote the 140 harder chats, ran all evals, and found and fixed the mistakes | Decided that the AI only fills in a form, how addresses are hidden, when a person takes over, and which AI models are used |
+| 25 Dec | Wrote the polling, the webhook, the timeline and the takeover, with their tests, and tried the polling on the TMS sandbox | Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

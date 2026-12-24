@@ -21,10 +21,10 @@ from app.db import Session, utcnow
 from app.decide import after_saving, decide, digits_of, no_answer, pick, start
 from app.form import Form
 from app.masking import detect_language, mask, restore
-from app.models import AiRequest, Conversation, Event, Message, OptOut, TmsWrite
+from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
 from app.replies import promises_money, say
-from app.state import State, Step
+from app.state import State, Step, Wish
 from app.tms import TmsClient, TmsRejected, TmsUnavailable
 from app.writes import queue_write, send_parcel
 
@@ -42,8 +42,12 @@ reader = Reader(settings.sarvam_api_key.get_secret_value(), settings.groq_api_ke
 _locks: dict[str, threading.Lock] = {}  # one for each chat
 
 
-def start_chat(client: TmsClient, ndr: dict) -> tuple[str, list[str]]:
-    """Open a chat about a failed delivery. Returns its id and our first message."""
+def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tuple[str, list[str]]:
+    """Open a chat about a failed delivery. Returns its id and our first message.
+
+    `taken_in` is given when we found the failed delivery ourselves. It is saved together with the chat,
+    so if the database refuses it, because we already have it, this chat does not exist either.
+    """
     shipment = client.get_shipment(ndr["awb"]) if ndr.get("status") == "closed" else None
     with Session.begin() as session:
         chat = Conversation(
@@ -56,6 +60,9 @@ def start_chat(client: TmsClient, ndr: dict) -> tuple[str, list[str]]:
             status="new",
         )
         session.add(chat)
+        if taken_in:
+            taken_in.conversation_id = chat.id
+            session.add(taken_in)
         if _said_stop(session, chat):
             step = Step(State(stopped=True))
         else:
@@ -86,7 +93,13 @@ def customer_says(conversation_id: str, text: str) -> list[str]:
 
 def _handle(chat: Conversation, message: Message) -> list[str]:
     # The AI and the TMS can take seconds, so no database connection is kept open here.
-    state, form, language = _understand(chat, message.text)
+    state = State.model_validate(chat.state)
+    if not state.person_writing:
+        state, form, language = _understand(chat, message.text)
+    elif rules.says_stop(message.text):  # a STOP always works
+        form, language = Form(wants=["stop_messages"]), chat.lang
+    else:
+        return []  # the person at the desk reads it and answers
     client = client_for(chat.account)
     step = decide(state, form, chat.ndr, now_ist(), _is_served(client, form))
     with Session.begin() as session:
@@ -176,6 +189,33 @@ def customer_is_silent(conversation_id: str, since: datetime | None = None) -> l
         return _answer(session, chat, no_answer(State.model_validate(chat.state), now_ist()))
 
 
+# When a person at the desk writes
+
+
+def take_over(conversation_id: str) -> None:
+    """From now on the agent is silent, until hand_back. A STOP and the TMS queue still work."""
+    with _lock_of(conversation_id), Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        state = State.model_validate(chat.state)
+        state.person_writing = True
+        _remember(session, chat, state)
+
+
+def hand_back(conversation_id: str) -> None:
+    """The agent answers again.
+
+    It forgets its last question and everything that was not confirmed. Otherwise a "yes" to
+    something the person wrote could book what the agent had offered before.
+    """
+    with _lock_of(conversation_id), Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        state = State.model_validate(chat.state)
+        state.person_writing = state.with_team = state.closed = False
+        state.asked, state.choices, state.wish, state.misses = "nothing", [], Wish(), 0
+        chat.last_message_at = utcnow()  # the hour until the reminder starts now
+        _remember(session, chat, state)
+
+
 # Reading
 
 
@@ -260,6 +300,8 @@ def _answer(session: DbSession, chat: Conversation, step: Step) -> list[str]:
     """Save the state together with our answer. This is the only place that writes to a customer as the agent."""
     if not step.state.stopped and _said_stop(session, chat):  # they said it in a chat about another parcel
         step = Step(step.state.model_copy(update={"stopped": True}))
+    if step.state.person_writing and not step.state.stopped:
+        step.say = []  # for example when the TMS accepts a change late
     lines = []
     for text, facts in step.say:
         facts = {"brand": chat.ndr["brand"], "amount": chat.ndr["cod_amount"]} | facts

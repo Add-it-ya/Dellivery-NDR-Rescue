@@ -14,6 +14,7 @@ from uuid import uuid4
 import httpx
 
 WINDOW = 60  # seconds
+PAGE_SIZE = 50  # the TMS never gives more on one page
 PATIENCE = 65.0  # seconds. "Too many requests" lasts a minute at most, and then there is time for one more call
 
 
@@ -91,9 +92,12 @@ class TmsClient:
     # Reading
 
     def list_ndrs(self, page: int = 1, status: str = "open") -> dict:
-        """One page of 50. New NDRs are added at the end, so they are on the last page."""
-        params = {"status": status, "page": page, "per_page": 50}
-        return self._call("GET", "/v1/ndr", params=params, background=True)[0]
+        """New NDRs are added at the end, so they are on the last page.
+
+        Nobody waits for this. If there is no free call soon, we give up and ask again a minute later.
+        """
+        params = {"status": status, "page": page, "per_page": PAGE_SIZE}
+        return self._call("GET", "/v1/ndr", params=params, background=True, give_up_after=10)[0]
 
     def get_ndr(self, awb: str) -> dict | None:
         rows = self._call("GET", "/v1/ndr", params={"awb": awb})[0]["data"]

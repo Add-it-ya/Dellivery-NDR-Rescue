@@ -41,6 +41,21 @@ class Event(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class Ndr(Base):
+    """One failed delivery from the list of our own TMS account.
+
+    Its id is the primary key. So the database itself refuses to take one in twice, and with it a second chat.
+    """
+
+    __tablename__ = "ndrs"
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # the TMS calls it ndr_id
+    awb: Mapped[str] = mapped_column(index=True)
+    ndr: Mapped[dict] = mapped_column(JSON)  # everything the TMS sent
+    conversation_id: Mapped[str | None]  # None: it was too old, so we messaged nobody
+    found_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
 class Conversation(Base):
     """One chat about one failed delivery."""
 
@@ -52,7 +67,7 @@ class Conversation(Base):
     ndr: Mapped[dict] = mapped_column(JSON)  # the failed delivery, as the TMS sent it
     lang: Mapped[str]  # en, hi, hinglish or ta. It follows the customer
     state: Mapped[dict] = mapped_column(JSON)  # everything we remember, see state.py
-    status: Mapped[str] = mapped_column(index=True)  # open, done, desk, closed or stopped
+    status: Mapped[str] = mapped_column(index=True)  # open, done, desk, person, closed or stopped
     waiting_for: Mapped[list | None] = mapped_column(JSON(none_as_null=True))  # writes with no clear answer yet
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     last_message_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

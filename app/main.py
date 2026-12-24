@@ -13,23 +13,27 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 
 from app import eval_api
-from app.accounts import cipher, client_for, forget_old_keys
+from app.accounts import OWN_KEY, cipher, client_for, forget_old_keys
 from app.chat import follow_up_silent_customers, tell_waiting_customers
 from app.config import settings
 from app.db import Base, Session, engine, utcnow
-from app.models import TmsWrite
+from app.intake import Intake
+from app.models import Ndr, TmsWrite
 from app.writes import send_due
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # it would log every address we call
 log = logging.getLogger("ndr")
 
+intake = Intake(client_for("own"))
 JOBS = [
     lambda: send_due(client_for),
     tell_waiting_customers,  # after send_due, because it tells customers what send_due achieved
     follow_up_silent_customers,
     lambda: forget_old_keys(utcnow() - timedelta(days=7)),
 ]
+if OWN_KEY:
+    JOBS.append(intake.ask_if_due)  # the last one, because customers go first
 
 
 def run_worker(stop: threading.Event) -> None:
@@ -62,6 +66,13 @@ def home() -> str:
     return "<h1>Dellivery NDR Rescue</h1><p>The app is running. The console and the customer chat come next.</p>"
 
 
+@app.post("/webhooks/ndr")
+def webhook() -> dict:
+    """The TMS calls this when a delivery fails. Anyone else could too, so we do not even read what it says."""
+    intake.webhook()
+    return {"ok": True}
+
+
 @app.get("/healthz")
 def healthz() -> dict:
     """The host calls this to see if we are alive, and restarts us if it fails.
@@ -71,4 +82,11 @@ def healthz() -> dict:
     """
     with Session() as session:
         waiting = session.scalar(select(func.count(TmsWrite.id)).where(TmsWrite.status == "pending"))
-    return {"ok": True, "writes_waiting": waiting, "tms_calls": dict(client_for("own").counts)}
+        known = session.scalar(select(func.count(Ndr.id)))
+    failed_deliveries = {"known": known, "list_read_at": intake.read_at, "webhooks": intake.webhooks}
+    return {
+        "ok": True,
+        "writes_waiting": waiting,
+        "tms_calls": dict(client_for("own").counts),
+        "failed_deliveries": failed_deliveries,
+    }

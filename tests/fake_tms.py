@@ -8,7 +8,7 @@ import json
 import random
 import threading
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
@@ -41,6 +41,7 @@ class FakeTms:
         self.clock = FakeClock()
         self.parcels: dict[str, dict] = {}
         self.ndrs: dict[str, dict] = {}  # the failed delivery of each parcel
+        self.pages_read: list[int] = []
         self.answers: dict[str, dict] = {}  # the first answer given for each key
         self.calls_in_minute = Counter()
         self._luck = random.Random(7)  # the same "luck" on every run
@@ -54,6 +55,7 @@ class FakeTms:
     def add_parcel(
         self, awb: str, reason="CUSTOMER_NOT_REACHABLE", remark="Phone switched off, no answer at door",
         language=None, city="Mumbai", pincode="400013", brand="Wakefit", phone="9000000001",
+        hours_ago=1,
     ) -> str:  # fmt: skip
         address = {"line1": "108, Civil Lines", "city": city, "pincode": pincode}
         self.parcels[awb] = {
@@ -73,6 +75,7 @@ class FakeTms:
             "reason_code": reason,
             "courier_remark": remark,
             "attempt_no": 1,
+            "attempted_at": (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(),
             "payment_mode": "COD",
             "cod_amount": 399,
             "customer": {"name": "Test Person", "phone": phone, "preferred_language": language},
@@ -96,10 +99,11 @@ class FakeTms:
                 return _error(500, "INTERNAL")
             parts = request.url.path.split("/")  # for example /v1/shipments/{awb}/{action}
             if parts[2] == "ndr":
+                if "awb" not in request.url.params:
+                    return self._list(int(request.url.params["page"]))
                 ndr = self.ndrs.get(request.url.params["awb"])
-                solved = ndr and self.parcels[ndr["awb"]]["status"] in ("REATTEMPT_SCHEDULED", "RTO_CONFIRMED")
                 return httpx.Response(
-                    200, json={"data": [ndr | {"status": "closed" if solved else "open"}] if ndr else []}
+                    200, json={"data": [ndr | {"status": "closed" if self._solved(ndr) else "open"}] if ndr else []}
                 )
             if parts[2] == "pincodes":
                 valid = len(parts[3]) == 6
@@ -111,6 +115,15 @@ class FakeTms:
             if request.method == "GET":
                 return httpx.Response(200, json=parcel)
             return self._write(request, parcel, action=parts[4])
+
+    def _solved(self, ndr: dict) -> bool:
+        return self.parcels[ndr["awb"]]["status"] in ("REATTEMPT_SCHEDULED", "RTO_CONFIRMED")
+
+    def _list(self, page: int) -> httpx.Response:
+        """50 open ones on each page, the newest at the end."""
+        self.pages_read.append(page)
+        rows = [ndr for ndr in self.ndrs.values() if not self._solved(ndr)]
+        return httpx.Response(200, json={"data": rows[(page - 1) * 50 : page * 50], "total": len(rows)})
 
     def _write(self, request, parcel, action) -> httpx.Response:
         key = None if self.ignore_keys else request.headers.get("Idempotency-Key")

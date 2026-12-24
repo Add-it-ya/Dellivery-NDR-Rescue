@@ -45,12 +45,15 @@ class State(BaseModel):
     with_team: bool = False  # we told the customer that a person will answer
     closed: bool = False  # the customer was angry and we ended the chat politely
     stopped: bool = False  # the customer said STOP
+    person_writing: bool = False  # a person at the desk has taken over, so the agent is silent
 
     @property
     def status(self) -> str:
         """Where this chat stands. The desk filters by it."""
         if self.stopped:
             return "stopped"
+        if self.person_writing:
+            return "person"
         if self.with_team:
             return "desk"
         if self.closed:
