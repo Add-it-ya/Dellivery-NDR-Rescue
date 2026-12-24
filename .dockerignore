@@ -1,0 +1,6 @@
+.env
+.git
+.venv
+*.db
+pilot-pack
+tests
