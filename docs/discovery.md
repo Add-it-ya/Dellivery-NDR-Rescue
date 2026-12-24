@@ -52,7 +52,7 @@ The sandbox showed me no delivery results, so the first two need real data. The 
 | A repeated key is ignored even if the new request is different, and the answer still says OK | Each key names the parcel, the action and the decision. We compare the answer with what we asked for |
 | Without a key, the same request books twice | No write goes out without a key, saved before the first try |
 | It accepts a booking after a confirmed return | That goes to the desk, as the parcel may be on its way back |
-| STOP blocks later bookings and returns, and covers one parcel, not the person | Save the outcome first and STOP last. Keep our own STOP list by phone number |
+| STOP blocks every later change, and covers one parcel, not the person | Save the outcome first and STOP last. Keep our own STOP list by phone number |
 | It accepts a Chennai pincode on a Mumbai address | We compare the pincode with the city and ask if they differ |
 | The limit of 30 calls resets every clock minute. Reading the full list takes 40 calls, and new records land on the last page | Check the last pages often, the full list rarely, and let customer replies go first |
 | 4 of 23 parcel reads failed. None of 91 writes did, so I never saw a lost answer | Retry with the same key. Our own test TMS loses answers on purpose |
