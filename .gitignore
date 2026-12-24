@@ -1,0 +1,10 @@
+# Secrets stay on this machine. Only the template is shared.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
