@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "parts.html" import LANGUAGES, REASONS, SOURCES, STATUSES, pager, parcel_link, status_chip %}
+{% block title %}Chats · NDR Rescue{% endblock %}
+{% set tab = "Chats" %}
+{% macro choice(name, label, options, chosen) %}
+<label>{{ label }}
+  <select name="{{ name }}">
+    <option value="">All</option>
+    {% for value, text in options %}<option value="{{ value }}"{{ " selected" if value == chosen }}>{{ text }}</option>{% endfor %}
+  </select>
+</label>
+{% endmacro %}
+{% block content %}
+<h1>Failed deliveries <small class="live">updates by itself</small></h1>
+
+<nav class="chips" data-live aria-label="Status">
+  <a href="{{ link_to(status='') }}" class="chip all{{ ' chosen' if not status }}">All <b>{{ counts.values() | sum }}</b></a>
+  {% for name, text in STATUSES.items() %}
+  <a href="{{ link_to(status=name) }}" class="chip {{ name }}{{ ' chosen' if status == name }}">{{ text }} <b>{{ counts.get(name, 0) }}</b></a>
+  {% endfor %}
+</nav>
+
+<form class="filters" method="get" action="/console" data-auto>
+  <input type="hidden" name="status" value="{{ status }}">
+  <label class="search">Search <input type="search" name="q" value="{{ q }}" placeholder="Parcel number, chat id, or a word in a chat"></label>
+  {{ choice("source", "Came from", SOURCES.items(), source) }}
+  {{ choice("reason", "Reason", REASONS.items(), reason) }}
+  {{ choice("lang", "Language", LANGUAGES.items(), lang) }}
+  {{ choice("brand", "Brand", brands, brand) }}
+  <button>Show</button>
+  {% if q or source or reason or lang or brand %}<a href="{{ link_to(q='', source='', reason='', lang='', brand='') }}">Clear</a>{% endif %}
+</form>
+
+<section class="card list" data-live>
+  {% for chat, row in rows %}
+  {% set ndr = chat.ndr if chat else row.ndr %}
+  {% set line = last.get(chat.id) if chat %}
+  <a class="row" href="{{ parcel_link(chat.account if chat else 'own', ndr.awb, chat.id if chat) }}">
+    <span class="state">{{ status_chip(chat.status if chat else "none") }}</span>
+    <span class="who"><b>{{ ndr.awb }}</b>{% if not row %} <span class="tag">Test chat</span>{% endif %}<br>
+      <span class="soft">{{ ndr.brand }} · {{ REASONS.get(ndr.reason_code, ndr.reason_code) }}{% if chat %} · {{ LANGUAGES[chat.lang] }}{% endif %}</span></span>
+    <span class="last">{% if line %}<b>{{ line.who | capitalize }}:</b> {{ line.text }}{% else %}<span class="soft">Nobody was messaged</span>{% endif %}</span>
+    <span class="when">{% if chat %}{{ chat.last_message_at | ago }}<br>{% endif %}<span class="soft">failed {{ ndr.attempted_at | ago }}</span></span>
+  </a>
+  {% else %}
+  <p class="empty">Nothing here with these filters.</p>
+  {% endfor %}
+</section>
+<div data-live>{% macro page_link(number) %}{{ link_to(p=number) }}{% endmacro %}{{ pager(p, pages, page_link) }}</div>
+{% endblock %}

@@ -4,6 +4,9 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+DEMO_PASSWORD = "rescue-2026"  # not a secret. While it is in use, the login page shows it
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -18,6 +21,10 @@ class Settings(BaseSettings):
     # The two test endpoints for the jury. A tester's TMS key is stored encrypted with secret_key.
     eval_enabled: bool = False
     secret_key: SecretStr = SecretStr("")
+
+    # The demo login of the console. It is in the README, so it protects sandbox data only.
+    console_user: str = "desk"
+    console_password: SecretStr = SecretStr(DEMO_PASSWORD)
 
 
 settings = Settings()

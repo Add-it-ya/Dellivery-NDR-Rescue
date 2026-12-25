@@ -4,6 +4,14 @@ When a delivery fails, this app messages the customer in their own language, agr
 
 Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope and metrics are in [docs/discovery.md](docs/discovery.md).
 
+## Try it
+
+**Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
+
+1. Open the console and log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the TMS sandbox.
+2. Start a chat through the [test endpoints](#test-endpoints). It appears at the top of the list with the mark "Test chat". The search also finds it by its `conversation_id`.
+3. Open it, press "Take over", write a message, book or correct a delivery, and give the chat back to the agent.
+
 ## Status
 
 | Requirement | State |
@@ -11,8 +19,8 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 | M1 Discovery note | Done |
 | M2 TMS integration: polling and webhook, retries, rate limit, pages, no double bookings | Live |
 | M3 Conversation agent in English, Hindi, Hinglish and Tamil | Live |
-| M4 Write-back and timeline | Write-back live. The timeline is built, its page comes with the console |
-| M5 Ops console | To do |
+| M4 Write-back and timeline | Live |
+| M5 Ops console: list, takeover, corrections, metrics, AI log | Live |
 | M6 Safety: masking, STOP, no promises of money | Live |
 | G1 Eval and cost | Eval built, page and cost to come |
 | G2 brand settings, voice call | To do |
@@ -34,7 +42,7 @@ On Mac and Linux the second line is `source .venv/bin/activate`. Now fill in `TM
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/healthz. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one or an AI.
+Open http://localhost:8000 and log in as above. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one or an AI.
 
 ## Put it on a server
 
@@ -48,7 +56,8 @@ The app is made to run on Railway, from the `Dockerfile`.
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
    | `TMS_API_KEY`, `SARVAM_API_KEY`, `GROQ_API_KEY` | Your keys |
    | `EVAL_ENABLED` | `true` switches on the two test endpoints |
-   | `SECRET_KEY` | Any long random text. It encrypts the TMS keys of testers. Needed when `EVAL_ENABLED` is on |
+   | `SECRET_KEY` | Any long random text. It encrypts the TMS keys of testers and the login cookie. Needed when `EVAL_ENABLED` is on |
+   | `CONSOLE_USER`, `CONSOLE_PASSWORD` | Optional. They replace the demo login, and the login page stops showing it |
 
 3. In the app's settings, set the health check path to `/healthz` and generate a domain.
 
@@ -98,7 +107,21 @@ The app asks the TMS once a minute. The webhook drops events, so it only makes t
 - Only deliveries that failed in the last 24 hours get a chat. Older ones are saved for the desk.
 - Reading the list may use only 15 of our 28 calls a minute and never waits for a free one. Customers go first.
 
-**When a person takes over a chat,** the agent is silent until it gets the chat back. A STOP still works at any time.
+## The console
+
+| Page | What it shows |
+|---|---|
+| Chats | Every failed delivery and every test chat, newest first, with filters and a search in the messages. It updates itself every 5 seconds |
+| A parcel | The chat, the booking, each change with its key and number of tries, and the timeline |
+| Metrics | Contacted, resolved, rescued and time to resolve, also by reason, language and brand |
+| AI log | What the customer wrote beside what the AI was sent, so the masking can be checked |
+| TMS health | Calls, errors, retries, webhooks, and changes that failed |
+
+- **Takeover.** Only one side writes: the agent, or the person who took over. A STOP works at any time, and after it nobody can write.
+- **Correcting a booking.** It goes the same way as a customer's yes, with a key of its own. The customer gets the new day after the TMS has accepted it, and the agent knows it when the chat is given back.
+- **Money.** What the desk writes goes through the same check for refunds and discounts as the agent's texts.
+- **"Rescued"** means that the TMS accepted a new day, a new address or online payment, and the parcel was not sent back later. It does not mean delivered, because the sandbox never reports that. Most parcels in our list are samples without a real customer, so the share over all chats is low.
+- **Protection.** Every page needs the login. Forms from other websites are refused. Customer text is always shown as text, and phone numbers are shortened to 4 digits.
 
 ## How a booking is never made twice
 
@@ -123,7 +146,7 @@ Harder chats by language, before and now: English 21 and 30 of 30, Hindi 23 and 
 
 We also played 20 chats on a local copy of the app with the real AI and the real TMS sandbox. All 20 parcels ended in the right state. In the first run one failed, because the test chat used a pincode that the TMS does not serve.
 
-The same 20 chats on the live site: 19 of 20. "Cash nahi hai abhi, upi se kar du?" (no cash now, can I use UPI?) was read as cash. The evals could not show it, because they repeat one saved AI answer, and that one was right. It is fixed in code, and the chat now ends right on the live site.
+The same 20 chats on the live site: first 19 of 20, now 20 of 20. The one that failed: "Cash nahi hai abhi, upi se kar du?" (no cash now, can I use UPI?) was read as cash. The evals could not show it, because they repeat one saved AI answer, and that one was right. It is fixed in code.
 
 Repeat the tests without a key and without cost, because the AI answers are saved in the repo:
 
@@ -144,6 +167,8 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 - If the TMS is down for more than about 30 minutes, a booking needs a person.
 - If several hundred deliveries fail in the same minute, the last of them can wait up to 40 minutes for their chat.
 
+- The console has one shared login. It does not store which person took over a chat, and it does not slow down somebody who tries many passwords. That is fine for sandbox data, not for real customers.
+
 ## Code
 
 | File | What it does |
@@ -153,6 +178,9 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/chat.py` | One chat from start to end: read, decide, save, answer |
 | `app/intake.py` | Finds new failed deliveries in the TMS and opens a chat for each |
 | `app/timeline.py` | Everything that happened to one parcel, as one list |
+| `app/login.py` | The login of the console, and the check against forms from other sites |
+| `app/console.py`, `app/metrics.py` | The pages of the console, and its numbers |
+| `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, and a small script for live updates |
 | `app/rules.py` | Reads easy messages with word lists |
 | `app/masking.py`, `app/safe_words/` | Hides personal data before the AI sees a message, and finds the language |
 | `app/reader.py`, `app/prompt.txt`, `app/form.py` | Asks the AI to fill in the form, and checks it |
@@ -178,5 +206,6 @@ I used Claude Code to build this.
 | 24 Dec | Tested the TMS sandbox, drafted the discovery note, wrote the TMS client, write queue and tests | Approved the discovery note before it was published |
 | 24 and 25 Dec | Wrote the conversation agent, its texts in four languages and its tests. Wrote the 140 harder chats, ran all evals, and found and fixed the mistakes | Decided that the AI only fills in a form, how addresses are hidden, when a person takes over, and which AI models are used |
 | 25 Dec | Wrote the polling, the webhook, the timeline and the takeover, with their tests, and tried the polling on the TMS sandbox | Approved it before it was published |
+| 25 Dec | Wrote the console: login, list, takeover, corrections, metrics, AI log, with its tests, and tried it with sandbox parcels | Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

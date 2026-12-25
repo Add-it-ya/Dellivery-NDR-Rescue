@@ -192,6 +192,11 @@ def allowed_days(now: datetime) -> list[date]:
     return [day for day in days if day.weekday() != 6 and open_slots(day, now)]
 
 
+def delivery_times(now: datetime) -> list[tuple[date, Slot]]:
+    """Every day and slot that can still be booked, for the desk to pick from."""
+    return [(day, slot) for day in allowed_days(now) for slot in open_slots(day, now)]
+
+
 def plan_delivery(days: list[Day], slot: Slot | Literal["any"] | None, now: datetime) -> Plan:
     """Take the first day that is allowed as it is. If there is none, move the first one."""
     now = now.astimezone(IST)

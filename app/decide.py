@@ -152,7 +152,7 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
         state.paid_online = True
         say.append(("link_comes", {}))
     if wish.day:
-        state.booked = (wish.day, wish.slot)
+        state.booked, state.returned = (wish.day, wish.slot), False  # the desk can book again after a return
         if not state.paid_online:
             say.append(("keep_cash", {}))
     if state.stopped:

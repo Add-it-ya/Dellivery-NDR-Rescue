@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "parts.html" import parcel_link, pager %}
+{% block title %}AI log · NDR Rescue{% endblock %}
+{% set tab = "AI log" %}
+{% block content %}
+<h1>AI log {% if chat %}<small>one chat, <a href="/console/ai-log">show all</a></small>{% endif %}</h1>
+<p class="intro">Every message we sent to an AI service, exactly as it left our server. Phone numbers, names and addresses are replaced before that, for example by [ADDRESS1]. The AI only fills in a form. It never writes to a customer. Easy messages, such as "yes" or "tomorrow evening", need no AI and are not here.</p>
+<p>{{ total }} questions. {{ failed }} got no usable answer. Then the other AI service or our word lists did the work.</p>
+<details><summary>The fixed instructions we send with every question</summary><pre>{{ instructions }}</pre></details>
+
+{% for call, wrote, talk in rows %}
+<section class="card call">
+  <p class="soft">{{ call.at | clock }} · {{ call.provider | capitalize }}, {{ call.model }} · {{ call.ms }} ms · {{ call.tokens_in }} tokens in, {{ call.tokens_out }} out ·
+    <a href="{{ parcel_link(talk.account, talk.awb, talk.id) }}">{{ talk.awb }}</a>{% if call.error %} <span class="chip rejected">{{ call.error }}</span>{% endif %}</p>
+  <div class="compare">
+    <div><h2>The customer wrote</h2><p dir="auto">{{ wrote }}</p></div>
+    <div><h2>The AI saw</h2><p class="sent" dir="auto">{{ call.sent }}</p></div>
+    <div><h2>The AI answered</h2><p class="json">{{ call.answer or "nothing" }}</p></div>
+  </div>
+</section>
+{% else %}<p class="empty">No AI was needed here.</p>{% endfor %}
+{% macro page_link(number) %}/console/ai-log?p={{ number }}{% if chat %}&chat={{ chat }}{% endif %}{% endmacro %}
+{{ pager(p, pages, page_link) }}
+{% endblock %}

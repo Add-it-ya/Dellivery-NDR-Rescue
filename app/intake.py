@@ -18,6 +18,7 @@ from app.models import Conversation, Ndr
 from app.tms import PAGE_SIZE, TmsClient, TmsUnavailable
 
 log = logging.getLogger("ndr")
+_one_start = threading.Lock()  # so two clicks on "Start chat" open one chat
 
 ASK_EVERY = 60  # seconds
 ASK_AFTER_WEBHOOK = 10  # seconds. So nobody can use up our calls by sending many webhooks
@@ -105,3 +106,14 @@ def take_in(client: TmsClient, ndr: dict) -> None:
                 session.add(row)
     except IntegrityError:  # someone else took it in at the same moment. The database keeps only the first one
         log.info("%s was already taken in", row.id)
+
+
+def contact(client: TmsClient, ndr_id: str) -> Ndr:
+    """The desk wants a chat about a failed delivery that was too old for us."""
+    with _one_start:
+        with Session() as session:
+            row = session.get_one(Ndr, ndr_id)
+        if row.conversation_id is None:
+            now = client.get_ndr(row.awb) or {}  # it may be solved since we read the list
+            start_chat(client, row.ndr | {"status": now.get("status")}, row)
+    return row

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "parts.html" import ACTIONS, RESULTS, parcel_link, what %}
+{% block title %}TMS health · NDR Rescue{% endblock %}
+{% set tab = "TMS health" %}
+{% block content %}
+<h1>TMS health <small class="live">updates by itself</small></h1>
+<div data-live>
+<section class="tiles">
+  <div class="card"><h2>Calls</h2><p class="huge">{{ calls.calls }}</p>
+    <p class="soft">Since the last start of the app. We never send more than 28 a minute with one key, the limit is 30.</p></div>
+  <div class="card"><h2>Tried again</h2><p class="huge">{{ calls.retries }}</p>
+    <p class="soft">{{ calls.server_errors }} server errors, {{ calls.no_answer }} without an answer, {{ calls.rate_limited }} times "too many requests" (429).</p></div>
+  <div class="card"><h2>Changes accepted</h2><p class="huge">{{ by_status.get("done", 0) }}</p>
+    <p class="soft">{{ repeated }} of them needed more than one try. Each try sent the same key, so none was booked twice.</p></div>
+  <div class="card"><h2>Changes not accepted</h2><p class="huge">{{ by_status.values() | sum - by_status.get("done", 0) }}</p>
+    <p class="soft">{{ by_status.get("pending", 0) }} waiting, {{ by_status.get("rejected", 0) }} refused, {{ by_status.get("gave_up", 0) }} given up after about 30 minutes.</p></div>
+</section>
+<section class="card">
+  <h2>New failed deliveries</h2>
+  <p>We know {{ known }} failed deliveries. {% if intake.read_at %}The list was last read {{ intake.read_at | ago }}.{% else %}The list was not read since the start.{% endif %}
+    The TMS sent {{ intake.webhooks }} webhooks since then. We ask once a minute anyway, because webhooks can get lost.</p>
+</section>
+<section class="card">
+  <h2>Changes that need a look</h2>
+  {% for write in problems %}
+  <div class="change"><p><a href="{{ parcel_link(write.account, write.awb) }}">{{ write.awb }}</a> <b>{{ ACTIONS[write.action] }}</b> {{ what(write.payload) }} <span class="chip {{ write.status }}">{{ RESULTS[write.status] }}</span> {{ write.error or "" }}</p>
+    <p class="soft">{{ write.created_at | clock }}, {{ write.tries }} {{ "try" if write.tries == 1 else "tries" }}</p></div>
+  {% else %}<p>None.</p>{% endfor %}
+</section>
+</div>
+{% endblock %}

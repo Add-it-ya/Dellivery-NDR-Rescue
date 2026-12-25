@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "parts.html" import ACTIONS, LANGUAGES, PROBLEMS, REASONS, RESULTS, STATUSES, WORKED, parcel_link, status_chip, understood, what %}
+{% block title %}{{ ndr.awb }} · NDR Rescue{% endblock %}
+{% set tab = "Chats" %}
+{% macro button(action, text, busy, class="") %}
+<form method="post" action="/console/chats/{{ chat.id }}/{{ action }}"><button class="{{ class }}" data-busy="{{ busy }}">{{ text }}</button></form>
+{% endmacro %}
+{% block content %}
+<p class="back"><a href="/console">← All chats</a></p>
+<h1>{{ ndr.awb }} {% if is_test %}<span class="tag">Test chat</span>{% endif %}
+  <small>{{ ndr.brand }} · {{ REASONS.get(ndr.reason_code, ndr.reason_code) }}</small></h1>
+{% if note in WORKED %}<p class="note" role="status">{{ WORKED[note] }}</p>{% endif %}
+{% if note in PROBLEMS %}<p class="note bad" role="alert">{{ PROBLEMS[note] }}</p>{% endif %}
+{% if chats | length > 1 %}
+<p class="soft">{{ chats | length }} chats about this parcel:
+  {% for one in chats %}<a href="{{ parcel_link(account, ndr.awb, one.id) }}"{% if one.id == chat.id %} aria-current="true"{% endif %}>{{ one.created_at | clock }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+
+<div class="columns">
+<section class="card chat">
+  {% if chat %}
+  <div class="head" data-live>
+    <div>{{ status_chip(status) }} <span class="soft">{{ LANGUAGES[chat.lang] }}</span></div>
+    {% if status == "person" %}{{ button("hand-back", "Give back to the agent", "Giving back…", "second") }}
+    {% elif status != "stopped" %}{{ button("take-over", "Take over", "Taking over…") }}{% endif %}
+  </div>
+  <div class="messages" data-live data-bottom>
+    {% for message in messages %}
+    <div class="message {{ message.who }}">
+      <p dir="auto">{{ message.text }}</p>
+      <small>{{ {"customer": ndr.customer.name, "agent": "Agent", "desk": "Desk"}[message.who] }}, {{ message.at | clock }}</small>
+    </div>
+    {% else %}
+    <p class="empty">No messages. This customer had said STOP before.</p>
+    {% endfor %}
+  </div>
+  <div class="foot" data-live>
+    {% if status == "stopped" %}
+    <p class="note bad">This customer said STOP. Nobody can message them again.</p>
+    {% elif status == "person" %}
+    <form method="post" action="/console/chats/{{ chat.id }}/message" class="compose">
+      <textarea name="text" rows="2" maxlength="1000" required placeholder="Write to the customer"{{ " data-again" if note in PROBLEMS }} aria-label="Message to the customer"></textarea>
+      <button data-busy="Sending…">Send</button>
+    </form>
+    {% else %}
+    <p class="soft">{{ "The customer waits for a person." if status == "desk" else "The agent answers in this chat." }} Take over to write yourself.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>Nobody was messaged, because this delivery had failed more than 24 hours before we found it.</p>
+    <form method="post" action="/console/deliveries/{{ row.id }}/start"><button data-busy="Starting…">Start a chat</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<div class="side">
+  {% if chat %}
+  <section class="card" data-live>
+    <h2>Delivery</h2>
+    {% if state.returned %}<p>The parcel goes back to {{ ndr.brand }}.</p>
+    {% elif state.booked %}<p class="big">{{ state.booked[0].strftime("%A, %d %B") }}, {{ state.booked[1] }}</p>
+    {% else %}<p>No new delivery is booked.</p>{% endif %}
+    {% if state.saving and state.saving.day %}<p class="note">Waiting for the TMS: {{ state.saving.day.strftime("%A, %d %B") }}, {{ state.saving.slot }}</p>{% endif %}
+    {% if status == "person" %}
+    <form method="post" action="/console/chats/{{ chat.id }}/booking" class="inline">
+      <select name="when" aria-label="Day and time" required>
+        <option value="">Day and time</option>
+        {% for day, slot in times if (day, slot) != state.booked %}<option value="{{ day }} {{ slot }}">{{ day.strftime("%a, %d %b") }}, {{ slot }}</option>{% endfor %}
+      </select>
+      <button data-busy="Saving…">{{ "Correct the booking" if state.booked else "Book delivery" }}</button>
+    </form>
+    <p class="soft">Saved in the TMS first. Then the customer is told the new time in {{ LANGUAGES[chat.lang] }}.</p>
+    {% elif status != "stopped" %}<p class="soft">Take over the chat to {{ "correct" if state.booked else "make" }} a booking.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Parcel</h2>
+    <dl>
+      <dt>Customer</dt><dd>{{ ndr.customer.name }}, {{ ndr.customer.phone | short_phone }}</dd>
+      <dt>Old address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
+      <dt>Courier wrote</dt><dd>{{ ndr.courier_remark }}</dd>
+      <dt>Failed</dt><dd>{{ ndr.attempted_at | clock }}, attempt {{ ndr.attempt_no }}</dd>
+      <dt>Payment</dt><dd>{{ "Cash" if ndr.payment_mode == "COD" else "Online" }}, ₹{{ ndr.cod_amount }}</dd>
+    </dl>
+  </section>
+
+  <section class="card" data-live>
+    <h2>Changes in the TMS</h2>
+    {% for write in writes %}
+    <div class="change">
+      <p><b>{{ ACTIONS[write.action] }}</b> {{ what(write.payload) }} <span class="chip {{ write.status }}">{{ RESULTS[write.status] }}</span>{% if write.error and write.status != "done" %} {{ write.error }}{% endif %}</p>
+      <p class="soft">{{ write.tries }} {{ "try" if write.tries == 1 else "tries" }}, by the {{ "desk" if ":desk-" in write.key else "customer" }}<br>Key <code>{{ write.key }}</code></p>
+    </div>
+    {% else %}<p>None yet.</p>{% endfor %}
+    {% if writes %}<p class="soft">Every try of one change sends the same key. The TMS ignores a key it knows, so nothing is booked twice.</p>{% endif %}
+  </section>
+</div>
+</div>
+
+<section class="card">
+  <h2>Timeline {% if chat %}<small><a href="/console/ai-log?chat={{ chat.id }}">What the AI saw in this chat</a></small>{% endif %}</h2>
+  <ol class="timeline" data-live>
+    {% for line in lines %}
+    <li class="is-{{ line.kind }}">
+      <time>{{ line.at | clock }}</time>
+      <div>
+      {% if line.kind == "failed" %}<b>Delivery failed</b> {{ REASONS.get(line.reason_code, line.reason_code) }}: {{ line.courier_remark }}
+      {% elif line.kind == "message" %}<b>{{ line.who | capitalize }}</b> <span dir="auto" class="said">{{ line.text }}</span>
+        {% if line.understood %}<br><span class="soft">Understood: {{ understood(line.understood) }}</span>{% endif %}
+      {% elif line.kind == "write" %}<b>Change saved with its key</b> {{ ACTIONS[line.action] }} {{ what(line.payload) }}<br><code>{{ line.key }}</code>
+      {% elif line.kind.startswith("tms_") %}<b>TMS: {{ {"tms_done": "accepted", "tms_rejected": "refused", "tms_waiting": "no answer, we try again", "tms_gave_up": "no answer, we gave up"}[line.kind] }}</b> {{ ACTIONS[line.action] }}, {{ line.tries }} {{ "try" if line.tries == 1 else "tries" }}{% if line.error %}, {{ line.error }}{% endif %}
+      {% elif line.kind.startswith("chat_") %}<b>Chat is now:</b> {{ STATUSES.get(line.kind[5:], line.kind) }}{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

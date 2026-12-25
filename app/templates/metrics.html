@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "parts.html" import LANGUAGES, REASONS, SOURCES, share %}
+{% block title %}Metrics · NDR Rescue{% endblock %}
+{% set tab = "Metrics" %}
+{% block content %}
+<h1>Metrics</h1>
+<nav class="chips" aria-label="Which chats">
+  <a href="/console/metrics" class="chip all{{ ' chosen' if not source }}">All chats</a>
+  {% for name, text in SOURCES.items() %}<a href="/console/metrics?source={{ name }}" class="chip all{{ ' chosen' if source == name }}">{{ text }}</a>{% endfor %}
+</nav>
+
+<div data-live>
+<section class="tiles">
+  <div class="card"><h2>Contacted</h2><p class="huge">{{ total.contacted }}</p>
+    <p class="soft">Failed deliveries that got a message. {{ share(total.in_time_share) }} within 30 minutes of the failure (goal 100%).</p></div>
+  <div class="card"><h2>Resolved</h2><p class="huge">{{ total.resolved }}</p>
+    <p class="soft">The customer or the desk decided, and the TMS accepted it. {{ total.rescued }} rescued, {{ total.returned }} sent back.</p></div>
+  <div class="card"><h2>Rescued</h2><p class="huge">{{ share(total.rescued_share) }}</p>
+    <p class="soft">{{ total.rescued }} of {{ total.contacted }} contacted: a new delivery booked, the address corrected, or switched to online payment.</p></div>
+  <div class="card"><h2>Time to resolve</h2><p class="huge">{{ total.from_failure | span }}</p>
+    <p class="soft">From the failed delivery to the change in the TMS, median (goal under 2 h). Counted from our first message: {{ total.from_message | span }}.</p></div>
+</section>
+
+<section class="card">
+  <h2>From message to rescue</h2>
+  <div class="funnel">
+    {% for name in ("contacted", "replied", "resolved", "rescued") %}
+    <span>{{ name | capitalize }}</span><progress max="{{ total.contacted or 1 }}" value="{{ total[name] }}" aria-label="{{ name }}"></progress><b>{{ total[name] }}</b>
+    {% endfor %}
+  </div>
+  <p class="soft">"Rescued" does not mean delivered. The test TMS never reports how the next delivery ends, so we cannot show the return rate or the success of the re-attempt.
+    Our TMS list holds the client's sample parcels. No real customer is behind them, so most of those chats get no answer, end at the desk and lower the share. "Test endpoints" shows only the chats that testers played.</p>
+</section>
+
+{% for name, rows in tables.items() %}
+<section class="card scroll">
+  <table>
+    <thead><tr><th>{{ name | capitalize }}</th><th>Contacted</th><th>Replied</th><th>Resolved</th><th>Rescued</th><th>Rescued %</th><th>Time to resolve</th></tr></thead>
+    <tbody>
+    {% for group, numbers in rows %}
+    <tr><td>{{ LANGUAGES.get(group) or REASONS.get(group, group) }}</td><td>{{ numbers.contacted }}</td><td>{{ numbers.replied }}</td><td>{{ numbers.resolved }}</td><td>{{ numbers.rescued }}</td><td>{{ share(numbers.rescued_share) }}</td><td>{{ numbers.from_failure | span }}</td></tr>
+    {% else %}<tr><td colspan="7">No chats yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

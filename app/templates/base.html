@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}NDR Rescue{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?{{ started }}">
+  <link rel="icon" href="/static/icon.svg">
+  <script src="/static/live.js?{{ started }}" defer></script>
+</head>
+<body>
+{% macro nav(address, name) %}<a href="{{ address }}"{% if tab == name %} aria-current="page"{% endif %}>{{ name }}</a>{% endmacro %}
+<header class="top">
+  <a class="logo" href="/">NDR Rescue</a>
+  {% if tab %}
+  <nav>
+    {{ nav("/console", "Chats") }}
+    {{ nav("/console/metrics", "Metrics") }}
+    {{ nav("/console/ai-log", "AI log") }}
+    {{ nav("/console/tms", "TMS health") }}
+  </nav>
+  <form method="post" action="/logout"><button class="quiet">Log out</button></form>
+  {% endif %}
+</header>
+<main class="{% block wide %}{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

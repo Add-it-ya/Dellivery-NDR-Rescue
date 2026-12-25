@@ -78,7 +78,7 @@ class FakeReader:
 @pytest.fixture
 def tms(monkeypatch):
     fake = FakeTms(today=datetime(2026, 12, 21).date())
-    monkeypatch.setitem(accounts._clients, "own", fake.client())
+    monkeypatch.setattr(accounts, "_clients", {"own": fake.client()})  # all of them, so no test leaves a client behind
     monkeypatch.setattr(chat, "reader", FakeReader())
     monkeypatch.setattr(chat, "now_ist", lambda: datetime(2026, 12, 21, 11, 0, tzinfo=IST))
     return fake

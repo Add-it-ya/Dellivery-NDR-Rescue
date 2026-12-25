@@ -8,18 +8,19 @@ import logging
 import re
 import secrets
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session as DbSession
 
 from app import rules
 from app.accounts import client_for
 from app.config import settings
-from app.dates import find_slot, now_ist
+from app.dates import delivery_times, find_slot, now_ist
 from app.db import Session, utcnow
 from app.decide import after_saving, decide, digits_of, no_answer, pick, start
-from app.form import Form
+from app.form import Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
@@ -210,10 +211,70 @@ def hand_back(conversation_id: str) -> None:
     with _lock_of(conversation_id), Session.begin() as session:
         chat = session.get_one(Conversation, conversation_id)
         state = State.model_validate(chat.state)
+        if not state.person_writing:
+            return  # a second click on the button
         state.person_writing = state.with_team = state.closed = False
         state.asked, state.choices, state.wish, state.misses = "nothing", [], Wish(), 0
         chat.last_message_at = utcnow()  # the hour until the reminder starts now
         _remember(session, chat, state)
+
+
+def desk_says(conversation_id: str, text: str) -> str:
+    """Send what the person wrote. Returns "sent", or why it was not sent."""
+    with _lock_of(conversation_id), Session.begin() as session:
+        return _send_as_desk(session, session.get_one(Conversation, conversation_id), text)
+
+
+def desk_books(conversation_id: str, day: date, slot: Slot) -> str:
+    """The person books a delivery, or corrects a wrong one. Returns what happened, as one word.
+
+    It goes to the TMS on the same way as a yes from the customer, with a key of its own. So the timeline
+    shows both bookings, and the agent knows the new day when it gets the chat back.
+    """
+    with _lock_of(conversation_id):
+        with Session.begin() as session:
+            chat = session.get_one(Conversation, conversation_id)
+            if problem := _desk_must_wait(session, chat):
+                return problem
+        state = State.model_validate(chat.state)
+        if state.booked == (day, slot):
+            return "same"
+        if (day, slot) not in delivery_times(now_ist()):
+            return "passed"
+        try:
+            client = client_for(chat.account)
+        except NoResultFound:
+            return "no_key"  # we delete the key of a tester after some days, see accounts.py
+        state.saving = (state.saving or Wish()).model_copy(update={"day": day, "slot": slot, "send_back": False})
+        booking = Step(state, writes=[("reattempt", {"date": day.isoformat(), "slot": slot})])
+        _carry_out(client, chat.id, booking, decision=f"desk-{secrets.token_hex(4)}")
+
+        with Session.begin() as session:  # the customer hears about it only after the TMS has accepted it
+            chat = session.get_one(Conversation, conversation_id)
+            if State.model_validate(chat.state).booked != (day, slot):
+                return "slow" if chat.waiting_for else "refused"
+            sent = _send_as_desk(session, chat, say("already", chat.lang, day=day, slot=slot))
+            return "booked" if sent == "sent" else sent
+
+
+def _send_as_desk(session: DbSession, chat: Conversation, text: str) -> str:
+    """The only place that writes to a customer as the desk. The rules are the same as for the agent."""
+    if problem := _desk_must_wait(session, chat):
+        return problem
+    if not text.strip():
+        return "empty"
+    if promises_money(text):
+        return "money"
+    session.add(Message(conversation_id=chat.id, who="desk", text=text.strip()[:LONGEST_MESSAGE]))
+    chat.last_message_at = utcnow()
+    return "sent"
+
+
+def _desk_must_wait(session: DbSession, chat: Conversation) -> str | None:
+    if _said_stop(session, chat):
+        chat.status = "stopped"  # they may have said it in a chat about another parcel
+        return "stopped"
+    return None if chat.status == "person" else "not_yours"  # two people must not write at once, and one is the agent
 
 
 # Reading

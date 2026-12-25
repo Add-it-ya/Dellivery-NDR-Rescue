@@ -1,0 +1,79 @@
+{# The words for the desk, and small pieces that several pages use. #}
+
+{% set STATUSES = {
+  "desk": "Needs a person",
+  "person": "Person writing",
+  "open": "Agent talking",
+  "done": "Done",
+  "closed": "Closed politely",
+  "stopped": "Opted out",
+  "none": "Not contacted",
+} %}
+{% set REASONS = {
+  "CUSTOMER_NOT_REACHABLE": "Not reachable",
+  "FUTURE_DELIVERY_REQUESTED": "Wants a later date",
+  "ADDRESS_ISSUE": "Address problem",
+  "CUSTOMER_REFUSED": "Refused",
+  "COD_NOT_READY": "Cash not ready",
+} %}
+{% set LANGUAGES = {"en": "English", "hi": "Hindi", "hinglish": "Hinglish", "ta": "Tamil"} %}
+{% set SOURCES = {"tms": "Our TMS list", "test": "Test endpoints"} %}
+{% set ACTIONS = {
+  "reattempt": "Book delivery",
+  "address": "Change address",
+  "payment-mode": "Switch to online payment",
+  "rto": "Send back",
+  "opt-out": "Opt out",
+} %}
+{% set RESULTS = {"pending": "Waiting", "done": "Accepted", "rejected": "Refused", "gave_up": "Gave up"} %}
+
+{# What the desk reads after a click. The address of the page carries only the short name. #}
+{% set WORKED = {
+  "taken": "The chat is yours. The agent is silent until you give it back.",
+  "given": "The agent has the chat again. It answers when the customer writes.",
+  "sent": "Sent.",
+  "booked": "The TMS accepted the booking, and the customer has been told.",
+  "started": "The chat is open.",
+} %}
+{% set PROBLEMS = {
+  "stopped": "Not possible: this customer said STOP. Nobody may message them again.",
+  "not_yours": "Not possible: take over the chat first.",
+  "money": "Not sent: a message must not mention refunds, discounts, offers or anything free.",
+  "empty": "Not sent: the message was empty.",
+  "same": "Nothing to change: this is already the booking.",
+  "passed": "Not booked: this time is over. Please pick another one.",
+  "slow": "The TMS has not answered yet. We keep trying. Please tell the customer when the change is accepted.",
+  "refused": "Not booked: the TMS refused it. The reason is below, under the changes.",
+  "no_key": "Not booked: we deleted the TMS key of this tester after 7 days without use.",
+  "no_tms": "The TMS did not answer. Please try again.",
+} %}
+
+
+{% macro status_chip(status) %}<span class="chip {{ status }}">{{ STATUSES[status] }}</span>{% endmacro %}
+
+{% macro parcel_link(account, awb, chat="") %}/console/parcels/{{ account | urlencode }}/{{ awb | urlencode }}{% if chat %}?chat={{ chat }}{% endif %}{% endmacro %}
+
+{% macro what(payload) %}{% for name, value in payload.items() if name != "reason" %}{{ value }}{{ ", " if not loop.last }}{% endfor %}{% endmacro %}
+
+{% macro pager(p, pages, address) %}
+{% if pages > 1 %}
+<p class="pager">
+  {% if p > 1 %}<a href="{{ address(p - 1) }}">Newer</a>{% endif %}
+  <span>Page {{ p }} of {{ pages }}</span>
+  {% if p < pages %}<a href="{{ address(p + 1) }}">Older</a>{% endif %}
+</p>
+{% endif %}
+{% endmacro %}
+
+{% macro share(part) %}{{ "–" if part is none else "%.0f%%" | format(part * 100) }}{% endmacro %}
+
+{# What the agent understood from one message, on one line. #}
+{% macro understood(form) %}
+{%- set parts = form.wants | map("replace", "_", " ") | list %}
+{%- for day in form.days %}{% set _ = parts.append(day.word ~ " = " ~ day.means | replace("_", " ") ~ " (" ~ day.when ~ ")") %}{% endfor %}
+{%- for name, value in form.address.items() if value %}{% set _ = parts.append(name ~ " " ~ value) %}{% endfor %}
+{%- if form.slot %}{% set _ = parts.append(form.slot) %}{% endif %}
+{%- if form.answer != "none" %}{% set _ = parts.append("answer " ~ form.answer) %}{% endif %}
+{%- if form.manner != "normal" %}{% set _ = parts.append(form.manner | replace("_", " ")) %}{% endif %}
+{{- parts | join(", ") or "nothing" }}
+{%- endmacro %}

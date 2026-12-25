@@ -6,6 +6,7 @@ Each account has one client. All calls with one key must share one call counter.
 import base64
 import hashlib
 import threading
+from collections import Counter
 
 from cryptography.fernet import Fernet
 from sqlalchemy import delete, select
@@ -42,6 +43,12 @@ def client_for_key(api_key: str) -> TmsClient:
         if account not in _clients:
             _clients[account] = TmsClient(settings.tms_base_url, api_key, account)
         return _clients[account]
+
+
+def call_counts() -> Counter:
+    """The calls of all accounts since the app started."""
+    with _lock:
+        return sum((client.counts for client in _clients.values()), Counter())
 
 
 def remember_key(session: DbSession, account: str, api_key: str) -> None:
