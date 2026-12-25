@@ -52,9 +52,15 @@ def span(seconds: float | None) -> str:
     return f"{max(seconds, 0):.0f} s"
 
 
+def rupees(amount: float | None) -> str:
+    if amount is None:
+        return "–"
+    return "under ₹0.01" if 0 < amount < 0.01 else f"₹{amount:,.2f}"
+
+
 def short_phone(phone: str) -> str:
     return f"•••••• {phone[-4:]}"
 
 
-templates.env.filters |= {"clock": clock, "ago": ago, "span": span, "short_phone": short_phone}
+templates.env.filters |= {"clock": clock, "ago": ago, "span": span, "short_phone": short_phone, "rupees": rupees}
 templates.env.globals["started"] = f"{utcnow():%H%M%S}"  # in the address of style.css, so a new version is loaded

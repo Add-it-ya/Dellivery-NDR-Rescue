@@ -49,6 +49,39 @@
 } %}
 
 
+{# The two lists that open a chat, on the start page and on the page of the brands. #}
+{% macro start_fields() %}
+<label>Why did the delivery fail?
+  <select name="reason">
+    <option value="CUSTOMER_NOT_REACHABLE">Nobody could reach me</option>
+    <option value="FUTURE_DELIVERY_REQUESTED">I asked for a later day</option>
+    <option value="ADDRESS_ISSUE">The address was wrong</option>
+    <option value="CUSTOMER_REFUSED">I did not take the parcel</option>
+    <option value="COD_NOT_READY">I had no cash</option>
+  </select>
+</label>
+<label>The first message is in
+  <select name="lang">
+    <option value="en">English</option>
+    <option value="hi">Hindi, हिन्दी</option>
+    <option value="hinglish">Hinglish</option>
+    <option value="ta">Tamil, தமிழ்</option>
+  </select>
+</label>
+{% endmacro %}
+
+{% set TONES = {"neutral": "Neutral", "warm": "Warm", "formal": "Formal"} %}
+{% set ALLOWED = {"address": "Change the address", "pay_online": "Switch to online payment", "return": "Send the parcel back"} %}
+
+{# The settings of a brand on one line, for example: warm tone; only English; left to the desk: send the parcel back. #}
+{% macro brand_settings(brand) %}
+{%- set parts = [brand.tone ~ " tone"] %}
+{%- if brand.languages | length < 4 %}{% set names = [] %}{% for lang in brand.languages %}{% set _ = names.append(LANGUAGES[lang]) %}{% endfor %}{% set _ = parts.append("answers only in " ~ names | join(", ")) %}{% endif %}
+{%- set left = [] %}{% for name, text in ALLOWED.items() if name not in brand.actions %}{% set _ = left.append(text | lower) %}{% endfor %}
+{%- if left %}{% set _ = parts.append("left to the desk: " ~ left | join(", ")) %}{% endif %}
+{{- parts | join("; ") }}
+{%- endmacro %}
+
 {% macro status_chip(status) %}<span class="chip {{ status }}">{{ STATUSES[status] }}</span>{% endmacro %}
 
 {% macro parcel_link(account, awb, chat="") %}/console/parcels/{{ account | urlencode }}/{{ awb | urlencode }}{% if chat %}?chat={{ chat }}{% endif %}{% endmacro %}

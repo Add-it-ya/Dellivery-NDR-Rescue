@@ -102,10 +102,16 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 th, td { text-align: right; padding: .4rem .6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { font-size: .85rem; color: var(--soft); } th:first-child, td:first-child { text-align: left; }
 tbody tr:last-child td { border: 0; }
+.bill { margin-bottom: .8rem; } .bill th, .bill td { white-space: normal; padding-inline: .3rem; }
 .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .compare h2 { font-size: .82rem; color: var(--soft); margin-bottom: .2rem; }
 .compare p { overflow-wrap: anywhere; } .sent { white-space: pre-line; background: var(--light); border-radius: 6px; padding: .4rem .6rem; }
 .json { font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+
+.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem .8rem; margin: 0; } legend { font-weight: 600; padding: 0 .3rem; }
+.pick { display: flex; gap: .6rem; align-items: baseline; padding: .3rem 0; font-size: 1rem; color: var(--ink); cursor: pointer; } .pick input { width: auto; flex: none; }
+fieldset p { margin: .3rem 0 0; }
 
 .hello { max-width: 560px; margin: 2vh auto 1rem; } .hello h1 { font-size: 1.75rem; margin-bottom: .5rem; }
 .start { max-width: 560px; margin-inline: auto; padding: 1.25rem; } .start h2 { font-size: 1.15rem; }
@@ -135,7 +141,7 @@ body:has(.talk) { display: flex; flex-direction: column; height: 100vh; height: 
 .talk .compose button { border-radius: 50%; width: 44px; height: 44px; padding: 0; flex: none; }
 
 @media (max-width: 800px) {
-  .top nav { order: 3; width: 100%; margin: 0 -.5rem; } .top nav a { padding: .35rem .6rem; } .top form { margin-left: auto; }
+  .top nav { order: 3; width: 100%; margin: 0 -.5rem; flex-wrap: wrap; } .top nav a { padding: .35rem .5rem; white-space: nowrap; } .top form { margin-left: auto; }
   .columns, .compare { grid-template-columns: minmax(0, 1fr); }
   .side { min-width: 0; }
   .row { grid-template-columns: 1fr auto; } .row .who { grid-column: 1; grid-row: 1; } .row .state { grid-column: 2; grid-row: 1; justify-self: end; }

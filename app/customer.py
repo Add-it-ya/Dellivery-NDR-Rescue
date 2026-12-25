@@ -7,11 +7,13 @@ protect our TMS calls and our AI money. They count what is in the database, so a
 
 import hashlib
 import hmac
+import json
 import logging
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -19,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
 from app.accounts import client_for
+from app.brands import PLAYED, SANDBOX_BRAND, known_brands
 from app.chat import customer_is_silent, customer_says
 from app.config import settings
 from app.db import Session, utcnow
@@ -29,7 +32,7 @@ from app.login import from_our_site
 from app.models import AiRequest, Conversation, Message, Ndr, SiteChat
 from app.pages import page
 from app.rules import says_stop
-from app.state import State
+from app.state import BrandSettings, State
 from app.tms import TmsRejected, TmsUnavailable
 
 log = logging.getLogger("ndr")
@@ -47,6 +50,8 @@ AI_QUESTIONS = [(DAY, 100, 300)]  # 300 cost about 11 rupees. After that only ou
 _places = threading.BoundedSemaphore(10)
 _one_start = threading.Lock()
 
+EVAL_RESULTS = json.loads(Path(__file__).with_name("eval_results.json").read_text("utf-8"))
+
 
 @router.get("/")
 def home(request: Request, problem: str = "") -> Response:
@@ -54,13 +59,22 @@ def home(request: Request, problem: str = "") -> Response:
 
 
 @router.post("/")
-def start(request: Request, reason: str = Form(), lang: Language = Form()) -> Response:
-    """Make a test parcel whose delivery failed, and open the chat about it."""
-    if reason not in OPENINGS:
-        raise HTTPException(400, "We do not know this reason.")
+def start(
+    request: Request, reason: str = Form(), lang: Language = Form(), brand: str = Form(SANDBOX_BRAND)
+) -> Response:
+    """Make a test parcel whose delivery failed, and open the chat about it. `brand` comes from the console."""
+    with Session() as session:
+        if reason not in OPENINGS or brand not in known_brands(session):
+            raise HTTPException(400, "We do not know this reason or brand.")
     with _place() as free:
-        opened = _open_chat(_visitor(request), reason, lang) if free else None
+        opened = _open_chat(_visitor(request), reason, lang, brand) if free else None
     return RedirectResponse(f"/chat/{opened}", 303) if opened else home(request, "busy")
+
+
+@router.get("/quality")
+def quality(request: Request) -> Response:
+    """How many test chats go right. evals/run.py writes the file, and it holds only numbers."""
+    return page(request, "quality.html", results=EVAL_RESULTS)
 
 
 @router.get("/chat/{chat_id}")
@@ -71,6 +85,7 @@ def chat_page(request: Request, chat_id: str, problem: str = "") -> Response:
         messages = select(Message).where(Message.conversation_id == chat_id).order_by(Message.id)
         messages = session.scalars(messages).all()
     facts = {"chat": chat, "messages": messages, "state": State.model_validate(chat.state), "problem": problem}
+    facts["standard"] = BrandSettings()
     return page(request, "chat.html", status_code=429 if problem else 200, **facts)
 
 
@@ -92,7 +107,7 @@ def write(request: Request, chat_id: str, text: str = Form("")) -> Response:
     return RedirectResponse(f"/chat/{chat_id}", 303)
 
 
-def _open_chat(visitor: str, reason: str, lang: str) -> str | None:
+def _open_chat(visitor: str, reason: str, lang: str, brand: str) -> str | None:
     """Returns the id of the chat, or None if there are too many or the TMS does not answer."""
     with _one_start, Session.begin() as session:  # one at a time, so ten clicks at once are counted as ten
         if _too_many(session, visitor, NEW_CHATS, SiteChat):
@@ -101,7 +116,7 @@ def _open_chat(visitor: str, reason: str, lang: str) -> str | None:
         session.add(site_chat)
     client = client_for("own")
     try:
-        awb = client.make_test_parcel(reason, lang, give_up_after=15)
+        awb = client.make_test_parcel(reason, lang, PLAYED + brand, give_up_after=15)
         ndr = client.get_ndr(awb, give_up_after=15)
     except (TmsUnavailable, TmsRejected) as problem:
         log.warning("Could not make a test parcel: %s", problem)

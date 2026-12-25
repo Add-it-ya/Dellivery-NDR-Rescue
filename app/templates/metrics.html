@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "parts.html" import LANGUAGES, REASONS, SOURCES, share %}
+{% set PARTS = {"sarvam": "AI, Sarvam", "groq": "AI, Groq", "messages": "Messages", "server": "Server"} %}
 {% block title %}Metrics · NDR Rescue{% endblock %}
 {% set tab = "Metrics" %}
 {% block content %}
@@ -19,6 +20,31 @@
     <p class="soft">{{ total.rescued }} of {{ total.contacted }} contacted: a new delivery booked, the address corrected, or switched to online payment.</p></div>
   <div class="card"><h2>Time to resolve</h2><p class="huge">{{ total.from_failure | span }}</p>
     <p class="soft">From the failed delivery to the change in the TMS, median (goal under 2 h). Counted from our first message: {{ total.from_message | span }}.</p></div>
+</section>
+
+<section class="card" id="cost">
+  <h2>Cost of one rescued parcel</h2>
+  <p class="huge">{{ bill.per_rescue | rupees }}</p>
+  {% if bill.per_rescue is none %}<p>No parcel is rescued in this list yet, so there is nothing to divide by.</p>
+  {% else %}<p>All costs {{ bill.total | rupees }} ÷ {{ total.rescued }} rescued = <b>{{ bill.per_rescue | rupees }}</b>. The parcels that nobody could rescue are paid for too.</p>{% endif %}
+  <div class="scroll"><table class="bill">
+    <thead><tr><th>Part</th><th>Counted here</th><th>Price</th><th>Cost</th></tr></thead>
+    <tbody>
+    {% for line in bill.lines %}
+    <tr><td>{{ PARTS[line.part] }}</td>
+      {% if line.part in prices.AI_PRICES %}{% set price = prices.AI_PRICES[line.part] %}
+      <td>{{ "{:,}".format(line.in) }} tokens in, {{ "{:,}".format(line.out) }} out</td><td>₹{{ "%.2f" | format(price[0]) }} in, ₹{{ "%.2f" | format(price[1]) }} out, for 1 million</td>
+      {% elif line.part == "messages" %}<td>{{ line.count }} sent</td><td>₹{{ prices.MESSAGE }} each <span class="chip pending">assumed</span></td>
+      {% else %}<td>{{ line.count }} contacted</td><td>₹{{ "%.0f" | format(prices.SERVER) }} a month ÷ {{ "{:,}".format(prices.PARCELS_A_MONTH) }} parcels <span class="chip pending">assumed</span></td>{% endif %}
+      <td>{{ line.rupees | rupees }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if bill.share_needed is not none %}<p>One contacted parcel costs {{ bill.per_contact | rupees }}. So a rescue stays under the goal of ₹{{ prices.GOAL }} as long as at least {{ "%.1f" | format(bill.share_needed * 100) }}% of the contacted parcels are rescued. A return costs the brand ₹150 to ₹200.</p>{% endif %}
+  <p class="soft"><b>Counted:</b> the tokens, the messages and the parcels come from our database.
+    <b>Assumed:</b> our web chat sends messages without a fee, so we use WhatsApp's price for India. Since October 2026 it also counts for replies inside a chat. The bill of the server is Railway's $5 plan, shared by 2,000 failed deliveries a month.
+    <b>Not in it:</b> 18% GST, the wages of the desk, and the time to build this.
+    Prices from the official pages on {{ prices.CHECKED }}, 1 dollar = ₹{{ prices.DOLLAR }}. Sarvam's price is an introduction until the end of 2026. Groq is free for us today, and we count its normal price.</p>
 </section>
 
 <section class="card">

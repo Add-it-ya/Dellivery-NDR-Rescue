@@ -55,7 +55,7 @@ class FakeTms:
     def add_parcel(
         self, awb: str, reason="CUSTOMER_NOT_REACHABLE", remark="Phone switched off, no answer at door",
         language=None, city="Mumbai", pincode="400013", brand="Wakefit", phone="9000000001",
-        hours_ago=1,
+        hours_ago=1, customer="Test Person",
     ) -> str:  # fmt: skip
         address = {"line1": "108, Civil Lines", "city": city, "pincode": pincode}
         self.parcels[awb] = {
@@ -78,7 +78,7 @@ class FakeTms:
             "attempted_at": (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(),
             "payment_mode": "COD",
             "cod_amount": 399,
-            "customer": {"name": "Test Person", "phone": phone, "preferred_language": language},
+            "customer": {"name": customer, "phone": phone, "preferred_language": language},
             "address": address,
         }
         return awb
@@ -107,7 +107,9 @@ class FakeTms:
                 )
             if parts[2] == "sandbox":  # makes a new parcel whose delivery failed
                 body, awb = json.loads(request.content), f"DLVS{len(self.parcels):08X}"
-                self.add_parcel(awb, body["reason_code"], language=body["language"], hours_ago=0)
+                self.add_parcel(
+                    awb, body["reason_code"], language=body["language"], hours_ago=0, customer=body["customer_name"]
+                )
                 return httpx.Response(200, json={"awb": awb})
             if parts[2] == "pincodes":
                 valid = len(parts[3]) == 6

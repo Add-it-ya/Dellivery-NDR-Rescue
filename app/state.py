@@ -3,9 +3,9 @@
 from dataclasses import dataclass, field
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.form import Address, Asked, Slot
+from app.form import Action, Address, Asked, Language, Slot, Tone
 
 Say = tuple[str, dict]  # the name of a text in texts.py, and the facts to put into it
 Write = tuple[str, dict]  # a TMS action, and what to send with it
@@ -24,10 +24,24 @@ class Wish(BaseModel):
     send_back: bool = False
 
 
+class BrandSettings(BaseModel):
+    """What a brand can change. As written here, the agent may do everything.
+
+    There are only fixed values to pick from. So a brand can take something away, but never add anything.
+    """
+
+    tone: Tone = "neutral"
+    actions: list[Action] = ["address", "pay_online", "return"]
+    languages: list[Language] = Field(["en", "hi", "hinglish", "ta"], min_length=1)
+
+
 class State(BaseModel):
     """Everything we remember about one chat. It is saved after every message."""
 
     model_config = ConfigDict(hide_input_in_errors=True)
+
+    brand: BrandSettings = BrandSettings()  # as they were when the chat began
+    told_languages: bool = False  # we told the customer which languages we may write
 
     asked: Asked = "nothing"  # our last question
     choices: list[str] = []  # what 1, 2 and 3 mean, if our last message had numbers

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import ACTIONS, LANGUAGES, PROBLEMS, REASONS, RESULTS, STATUSES, WORKED, parcel_link, status_chip, understood, what %}
+{% from "parts.html" import ACTIONS, LANGUAGES, PROBLEMS, REASONS, RESULTS, STATUSES, WORKED, brand_settings, parcel_link, status_chip, understood, what %}
 {% block title %}{{ ndr.awb }} · NDR Rescue{% endblock %}
 {% set tab = "Chats" %}
 {% macro button(action, text, busy, class="") %}
@@ -82,6 +82,7 @@
       <dt>Old address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
       <dt>Courier wrote</dt><dd>{{ ndr.courier_remark }}</dd>
       <dt>Failed</dt><dd>{{ ndr.attempted_at | clock }}, attempt {{ ndr.attempt_no }}</dd>
+      {% if chat %}<dt>Agent of {{ ndr.brand }}</dt><dd>{{ brand_settings(state.brand) }}</dd>{% endif %}
       <dt>Payment</dt><dd>{{ "Cash" if ndr.payment_mode == "COD" else "Online" }}, ₹{{ ndr.cod_amount }}</dd>
     </dl>
   </section>

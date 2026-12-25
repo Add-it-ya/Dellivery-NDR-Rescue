@@ -15,7 +15,8 @@ LANGUAGES = ["en", "hi", "hinglish", "ta"]
 KEYS_WITH = {
     "brand": "open_day_missed open_day_later open_address open_address_pincode open_address_house "
     "open_address_landmark open_refused open_not_ordered ask_deliver_or_return confirm_return status off_topic "
-    "returned reminder",
+    "returned reminder team_address team_online team_return",
+    "brand languages": "only_languages",
     "brand amount": "open_cash",
     "amount": "ask_payment line_online keep_cash",
     "days": "ask_day",
@@ -25,7 +26,7 @@ KEYS_WITH = {
     "pincode": "ask_city bad_pincode not_served",
     "city old_city": "other_city",
     "address": "line_address",
-    "": "stop_hint ask_address ask_house ask_landmark ask_pincode ask_other_pincode sunday too_far passed no_money_off bot unclear "
+    "": "hello stop_hint ask_address ask_house ask_landmark ask_pincode ask_other_pincode sunday too_far passed no_money_off bot unclear "
     "please_check is_this_right what_to_change done link_comes stopped thanks close_politely to_team saved_waiting "
     "other_language menu menu_yes menu_no menu_again menu_back menu_cash menu_team address_example",
 }
@@ -44,6 +45,7 @@ EXAMPLE = {
     "pincode": "400013",
     "city": "Coimbatore",
     "old_city": "Hyderabad",
+    "languages": LANGUAGES,
     "address": "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, 400013",
 }
 

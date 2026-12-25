@@ -116,9 +116,9 @@ class TmsClient:
         path = f"/v1/shipments/{quote(awb, safe='')}/{action}"
         return self._call("POST", path, body=payload, key=key, give_up_after=give_up_after)
 
-    def make_test_parcel(self, reason_code: str, language: str, give_up_after: float = PATIENCE) -> str:
+    def make_test_parcel(self, reason_code: str, language: str, customer="Test Person", give_up_after=PATIENCE) -> str:
         """Only the sandbox can do this. Returns the number of a new failed delivery."""
-        body = {"reason_code": reason_code, "language": language, "customer_name": "Test Person"}
+        body = {"reason_code": reason_code, "language": language, "customer_name": customer}
         return self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex, give_up_after=give_up_after)[0]["awb"]
 
     # The one place that sends anything

@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict
 
 Language = Literal["en", "hi", "hinglish", "ta"]  # hinglish is Hindi in Latin letters
 Slot = Literal["morning", "afternoon", "evening"]
+Tone = Literal["neutral", "warm", "formal"]
+Action = Literal["address", "pay_online", "return"]  # what a brand can keep away from the agent
 
 # The question the customer is answering. It decides what a plain "yes" means.
 Asked = Literal[

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "parts.html" import start_fields %}
 {% block content %}
 <section class="hello">
   <h1>Failed deliveries, rescued in a chat</h1>
@@ -9,23 +10,7 @@
   <p>Your parcel did not arrive. Pick what went wrong, and our agent writes to you.</p>
   {% if problem %}<p class="note bad" role="alert">No new chat right now. Many people are trying this, or the test system is slow. Please try again in some minutes.</p>{% endif %}
   <form method="post" action="/" class="stack">
-    <label>Why did the delivery fail?
-      <select name="reason">
-        <option value="CUSTOMER_NOT_REACHABLE">Nobody could reach me</option>
-        <option value="FUTURE_DELIVERY_REQUESTED">I asked for a later day</option>
-        <option value="ADDRESS_ISSUE">The address was wrong</option>
-        <option value="CUSTOMER_REFUSED">I did not take the parcel</option>
-        <option value="COD_NOT_READY">I had no cash</option>
-      </select>
-    </label>
-    <label>The first message is in
-      <select name="lang">
-        <option value="en">English</option>
-        <option value="hi">Hindi, हिन्दी</option>
-        <option value="hinglish">Hinglish</option>
-        <option value="ta">Tamil, தமிழ்</option>
-      </select>
-    </label>
+    {{ start_fields() }}
     <button class="large" data-busy="Your parcel is on its way…">Start the chat</button>
   </form>
   <p class="soft">No login. It makes a test parcel, and nothing real is delivered.</p>
@@ -35,5 +20,11 @@
   <p>Every chat is also in the desk console. There you can take over from the agent and write yourself.</p>
   <p><a class="button second" href="/console">Open the desk console</a></p>
   <p class="soft">The demo login is on the login page. <a href="https://github.com/Add-it-ya/Dellivery-NDR-Rescue">Code and README</a></p>
+</section>
+<section class="card start">
+  <h2>3. See how good it is</h2>
+  <p>We played 440 test chats against the agent and checked what each one changed in a copy of the transport system.</p>
+  <p><a class="button second" href="/quality">See the test results</a></p>
+  <p class="soft">What one rescued parcel costs is in the desk console, under <a href="/console/metrics">Metrics</a>. A brand can also set the tone, the languages and what the agent may do, under <a href="/console/brands">Brands</a>.</p>
 </section>
 {% endblock %}

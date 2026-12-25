@@ -51,7 +51,7 @@ class Ndr(Base):
 
     id: Mapped[str] = mapped_column(primary_key=True)  # the TMS calls it ndr_id
     awb: Mapped[str] = mapped_column(index=True)
-    ndr: Mapped[dict] = mapped_column(JSON)  # everything the TMS sent
+    ndr: Mapped[dict] = mapped_column(JSON)  # everything the TMS sent, see also brands.py
     conversation_id: Mapped[str | None]  # None: it was too old, so we messaged nobody
     found_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
@@ -95,6 +95,15 @@ class SiteChat(Base):
     visitor: Mapped[str] = mapped_column(index=True)  # who opened it, scrambled, see customer.py
     conversation_id: Mapped[str | None] = mapped_column(index=True)  # None: the TMS made no parcel for us
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class Brand(Base):
+    """The settings of one brand. A brand that is not in this table uses the standard."""
+
+    __tablename__ = "brands"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON)  # see BrandSettings in state.py
 
 
 class OptOut(Base):

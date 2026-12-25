@@ -8,8 +8,8 @@ import re
 import unicodedata
 from datetime import date
 
-from app.form import Language, Slot
-from app.texts import TEXTS
+from app.form import Language, Slot, Tone
+from app.texts import TEXTS, TONES
 
 WEEKDAYS = {
     "en": "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(),
@@ -28,6 +28,7 @@ SLOTS = {
     "afternoon": {"en": "afternoon", "hi": "दोपहर", "hinglish": "dopahar", "ta": "மதியம்"},
     "evening": {"en": "evening", "hi": "शाम", "hinglish": "shaam", "ta": "மாலை"},
 }
+LANGUAGE_NAMES = {"en": "English", "hi": "हिन्दी", "hinglish": "Hinglish", "ta": "தமிழ்"}  # as their readers write them
 OR = {"en": "or", "hi": "या", "hinglish": "ya", "ta": "அல்லது"}
 
 # Words that no message may contain. We search a text that has one space on each side of every word,
@@ -43,9 +44,10 @@ MONEY_WORDS = re.compile(
 )
 
 
-def say(key: str, lang: Language, **facts) -> str:
+def say(key: str, lang: Language, tone: Tone = "neutral", **facts) -> str:
     """One text with its facts put in. An unknown key or a missing fact raises an error."""
-    text = TEXTS[key][lang]
+    texts = TEXTS | TONES[tone]
+    text = texts[key][lang].replace(TEXTS["hello"][lang], texts["hello"][lang])  # every first message begins with it
     needed = re.findall(r"{(\w+)}", text)
     return text.format(**{name: _fact_text(name, facts[name], lang) for name in needed})
 
@@ -80,6 +82,8 @@ def _fact_text(name: str, value, lang: Language) -> str:
             return slot_text(value, lang)
         case "slots":
             return _one_of([slot_text(slot, lang) for slot in value], lang)
+        case "languages":
+            return ", ".join(LANGUAGE_NAMES[name] for name in value)
         case "amount":
             return f"₹{value}"
     return value  # brand, pincode, city, old_city and address are shown as they are

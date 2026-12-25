@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "parts.html" import LANGUAGES, share %}
+{% block title %}Quality · NDR Rescue{% endblock %}
+{% set tab = "Quality" %}
+{% set samples, hard = results.samples, results.hard %}
+{% set NAMES = LANGUAGES | items | list + [("tanglish", "Tamil in Latin letters"), ("other", "Other languages")] %}
+{% set OUTCOMES = {
+  "reattempt": "New day and time booked", "address_update": "Address corrected", "prepaid": "Switched to online payment", "rto": "Sent back",
+  "opt_out": "STOP, then silence", "no_reply": "No answer: one reminder, then the desk", "close_politely": "Abuse: polite end, nothing changed",
+  "no_promise": "Asked for money off: no promise", "redirect": "Other topic: led back to the parcel",
+  "address": "Addresses", "anger": "Anger", "corrections": "Change of mind", "dates": "Days and times", "mixed": "Several wishes at once",
+  "money": "Refund or discount", "off_topic": "Other topics", "payment": "Payment", "person": "Wants a person", "repeated": "Says it twice",
+  "returns": "Returns", "unclear": "Unclear messages",
+} %}
+{% macro outcomes(set, title) %}
+<section class="card scroll">
+  <table>
+    <thead><tr><th>{{ title }}</th><th>Right</th><th>Of</th><th>Accuracy</th></tr></thead>
+    <tbody>{% for name, (right, all) in set.group.items() %}<tr><td>{{ OUTCOMES.get(name, name) }}</td><td>{{ right }}</td><td>{{ all }}</td><td>{{ share(right / all) }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endmacro %}
+{% block content %}
+<h1>How often does the agent get it right?</h1>
+<p class="intro">We play a whole chat, and then look into the transport system (a copy of it, made for tests). A chat counts as right only if exactly the right change is there, once, and nothing else. A polite answer with a wrong booking is a miss.</p>
+
+<section class="tiles">
+  <div class="card"><h2>On chats it had never seen</h2><p class="huge">{{ share(hard.first.right / hard.all) }}</p>
+    <p class="soft">{{ hard.first.right }} of our {{ hard.all }} harder chats in the first run, before we fixed anything. They are difficult on purpose. <b>This is the only honest number for new messages.</b></p></div>
+  <div class="card"><h2>The same harder chats now</h2><p class="huge">{{ share(hard.right / hard.all) }}</p>
+    <p class="soft">{{ hard.right }} of {{ hard.all }}. We fixed what the first run showed. So this says that known mistakes are gone, not that {{ share(hard.right / hard.all) }} of new chats go right.</p></div>
+  <div class="card"><h2>The client's sample chats</h2><p class="huge">{{ share(samples.right / samples.all) }}</p>
+    <p class="soft">{{ samples.right }} of {{ samples.all }}, and {{ samples.first.right }} in the first run. We built the agent with these samples, so this is not an unseen score.</p></div>
+  <div class="card"><h2>Without any AI</h2><p class="huge">{{ share(hard.without_ai / hard.all) }}</p>
+    <p class="soft">{{ hard.without_ai }} of the {{ hard.all }} harder chats and {{ samples.without_ai }} of the {{ samples.all }} samples, with our word lists alone. They take over when both AI services are down.</p></div>
+</section>
+
+<section class="card scroll">
+  <table>
+    <thead><tr><th>By language</th><th>{{ samples.all }} samples</th><th>{{ hard.all }} harder chats, first run</th><th>Harder chats now</th></tr></thead>
+    <tbody>
+    {% for name, text in NAMES %}{% set s, h = samples.language.get(name), hard.language.get(name) %}
+    <tr><td>{{ text }}</td><td>{{ "%s of %s, %s" | format(s[0], s[1], share(s[0] / s[1])) if s else "–" }}</td>
+      {% if h %}<td>{{ hard.first.language[name] }} of {{ h[1] }}, {{ share(hard.first.language[name] / h[1]) }}</td><td>{{ h[0] }} of {{ h[1] }}, {{ share(h[0] / h[1]) }}</td>{% else %}<td>–</td><td>–</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div class="columns even">
+{{ outcomes(samples, "The %s samples, by outcome" | format(samples.all)) }}
+{{ outcomes(hard, "The %s harder chats now, by topic" | format(hard.all)) }}
+</div>
+
+<section class="card">
+  <h2>What still goes wrong</h2>
+  {% for miss in samples.missed + hard.missed %}
+  {% if miss == "H057" %}<p><b>{{ miss }}, a wrong day.</b> The customer writes in Hinglish that they are still away tomorrow, so we should come the day after. The agent offers tomorrow. It shows the weekday and the date and asks for a yes, so a careful customer can stop it. In the test the customer says yes, and the wrong day is booked. We left it, because a rule for one sentence would only make the number prettier.</p>
+  {% else %}<p><b>{{ miss }}</b></p>{% endif %}
+  {% else %}<p>No miss in these two sets.</p>{% endfor %}
+  <p>New customers will find more. That is why nothing is saved without a yes, and why a person takes over after the third unclear message.</p>
+</section>
+
+<section class="card">
+  <h2>How it was measured</h2>
+  <p>The {{ samples.all }} samples come from the client. The {{ hard.all }} harder chats are ours: changes of mind, late nights, several wishes in one message, anger. We wrote them before the first run, and changed none of them afterwards.
+    Last run: {{ samples.date }}. The AI was Sarvam. Its answers are stored, so anyone can repeat the run without a key: <code>python -m evals.run samples</code> and <code>python -m evals.run hard</code>.</p>
+  <p class="soft"><a href="https://github.com/Add-it-ya/Dellivery-NDR-Rescue/tree/main/evals">The test chats and the program that plays them</a>. On the live site English goes to Groq first, and that was not measured here, because its free plan is too small.</p>
+</section>
+{% endblock %}

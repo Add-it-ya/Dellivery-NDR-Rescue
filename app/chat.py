@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from app import rules
 from app.accounts import client_for
+from app.brands import settings_of
 from app.config import settings
 from app.dates import delivery_times, find_slot, now_ist
 from app.db import Session, utcnow
@@ -25,7 +26,7 @@ from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
 from app.replies import promises_money, say
-from app.state import State, Step, Wish
+from app.state import BrandSettings, State, Step, Wish
 from app.tms import TmsClient, TmsRejected, TmsUnavailable
 from app.writes import queue_write, send_parcel
 
@@ -47,16 +48,18 @@ def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tup
     """Open a chat about a failed delivery. Returns its id and our first message.
 
     `taken_in` is given when we found the failed delivery ourselves. It is saved together with the chat,
-    so if the database refuses it, because we already have it, this chat does not exist either.
+    so if the database refuses it, because we already have it, this chat does not exist either. Only such a
+    chat uses the settings of the brand. The test endpoints always get the standard, see brands.py.
     """
     shipment = client.get_shipment(ndr["awb"]) if ndr.get("status") == "closed" else None
     with Session.begin() as session:
+        brand = settings_of(session, ndr["brand"]) if taken_in else BrandSettings()
         chat = Conversation(
             id=secrets.token_urlsafe(12),
             account=client.account,
             awb=ndr["awb"],
             ndr=ndr,
-            lang=_first_language(ndr),
+            lang=_we_write(brand, _first_language(ndr)),
             state={},
             status="new",
         )
@@ -67,7 +70,7 @@ def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tup
         if _said_stop(session, chat):
             step = Step(State(stopped=True))
         else:
-            step = start(ndr, now_ist(), shipment)
+            step = start(ndr, now_ist(), shipment, brand)
         return chat.id, _answer(session, chat, step)
 
 
@@ -106,6 +109,10 @@ def _handle(chat: Conversation, message: Message, use_ai: bool) -> list[str]:
         return []  # the person at the desk reads it and answers
     client = client_for(chat.account)
     step = decide(state, form, chat.ndr, now_ist(), _is_served(client, form))
+    theirs, language = language, _we_write(state.brand, language)
+    if theirs != language and step.say and not state.told_languages:  # once, in their own language
+        step.state.told_languages = True
+        step.say.insert(0, ("only_languages", {"lang": theirs, "languages": state.brand.languages}))
     with Session.begin() as session:
         session.get_one(Conversation, chat.id).lang = language
         session.get_one(Message, message.id).form = form.model_dump(mode="json")
@@ -370,7 +377,7 @@ def _answer(session: DbSession, chat: Conversation, step: Step) -> list[str]:
     for text, facts in step.say:
         facts = {"brand": chat.ndr["brand"], "amount": chat.ndr["cod_amount"]} | facts
         number = f"{facts.pop('number')}. " if "number" in facts else ""
-        lines.append(number + say(text, chat.lang, **facts))
+        lines.append(number + say(text, facts.pop("lang", chat.lang), step.state.brand.tone, **facts))
     answer = "\n".join(lines)
     if promises_money(answer):  # our own texts never do, but we repeat the customer's address
         log.error("Blocked an answer in chat %s", chat.id)
@@ -397,6 +404,12 @@ def _first_language(ndr: dict) -> str:
     if preferred in ("en", "hi", "hinglish", "ta"):
         return preferred
     return LANGUAGE_OF_CITY.get(ndr["address"]["city"], "en")
+
+
+def _we_write(brand: BrandSettings, lang: str) -> str:
+    """The language if the brand uses it, or the nearest one. We still read all of them."""
+    nearest = {"hi": "hinglish", "hinglish": "hi"}.get(lang)  # one language in two scripts
+    return next(one for one in (lang, nearest, "en", *brand.languages) if one in brand.languages)
 
 
 def person_of(ndr: dict) -> str:

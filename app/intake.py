@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.brands import as_played
 from app.chat import start_chat
 from app.db import Session, utcnow
 from app.models import Conversation, Ndr
@@ -91,6 +92,7 @@ class Intake:
 
 def take_in(client: TmsClient, ndr: dict) -> None:
     """Save a failed delivery, and open a chat if it is new. Doing it twice is harmless."""
+    ndr = as_played(ndr)
     row = Ndr(id=ndr["ndr_id"], awb=ndr["awb"], ndr=ndr)
     with Session() as session:
         same = Conversation.ndr["ndr_id"].as_string() == row.id

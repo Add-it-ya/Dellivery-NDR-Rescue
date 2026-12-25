@@ -30,8 +30,18 @@ def next_question(state: State) -> Asked:
     return "nothing" if state.saving or state.booked or state.returned else "day"
 
 
+# These questions offer something that a brand can keep away from the agent.
+OFFERS = {"address": "address", "change": "address", "deliver_or_return": "return", "payment": "pay_online"}
+
+
+def may_ask(state: State, question: Asked) -> bool:
+    return question not in OFFERS or OFFERS[question] in state.brand.actions
+
+
 def ask(state: State, question: Asked, now: datetime) -> list[Say]:
     """Remember the question in the state, and return its text."""
+    if not may_ask(state, question):
+        question = "day"  # a new day is always possible
     state.asked, state.choices = question, []
     wish = state.wish
     match question:

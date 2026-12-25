@@ -213,6 +213,32 @@ def report(results: list[dict]) -> None:
     print(f"\nAll: {right} of {len(results)} ({right / len(results):.1%})")
 
 
+# The scores of the first run, before we fixed anything. For the harder chats this is the only unseen score.
+FIRST = {
+    "samples": {"right": 291},
+    "hard": {"right": 93, "language": {"en": 21, "hi": 23, "hinglish": 18, "ta": 20, "tanglish": 8, "other": 3}},
+}
+
+
+def save_result(name: str, without_ai: bool, results: list[dict]) -> None:
+    """The numbers for the page /quality. No words of a chat, because the file goes to the public site."""
+    file = FOLDER.parent / "app" / "eval_results.json"
+    saved = json.loads(file.read_text("utf-8")) if file.exists() else {}
+    right = sum(not result["problems"] for result in results)
+    if without_ai:
+        saved.setdefault(name, {})["without_ai"] = right
+    else:
+        numbers = {"date": datetime.now(IST).date().isoformat(), "first": FIRST[name], "right": right}
+        numbers |= {"all": len(results), "missed": [result["id"] for result in results if result["problems"]]}
+        for fact in ("language", "group"):
+            numbers[fact] = {key: [0, 0] for key in sorted({result[fact] for result in results})}  # right, all
+            for result in results:
+                numbers[fact][result[fact]][0] += not result["problems"]
+                numbers[fact][result[fact]][1] += 1
+        saved[name] = saved.get(name, {}) | numbers
+    file.write_text(json.dumps(saved, indent=1, sort_keys=True) + "\n", "utf-8", newline="\n")
+
+
 def main() -> None:
     options = argparse.ArgumentParser()
     options.add_argument("set", choices=["samples", "hard"])
@@ -235,6 +261,7 @@ def main() -> None:
         for who, text in result["log"]:
             print(f"  {who:8} {text}".replace("\n", "\n           "))
     report(results)
+    save_result(chosen.set, chosen.rules, results)
     print(f"New AI calls: {chat.reader.asked}")
 
 

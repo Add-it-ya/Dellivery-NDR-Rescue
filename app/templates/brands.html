@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "parts.html" import ALLOWED, LANGUAGES, TONES, brand_settings, start_fields %}
+{% block title %}Brands · NDR Rescue{% endblock %}
+{% set tab = "Brands" %}
+{% block content %}
+<h1>Brands</h1>
+<p class="intro">What the agent may do for each brand. A brand can take something away, but never add anything: no setting allows a refund, a second booking or a message after a STOP.</p>
+<nav class="chips" aria-label="Brand">
+  {% for name, settings in saved.items() %}
+  <a href="/console/brands?brand={{ name | urlencode }}" class="chip all{{ ' chosen' if name == brand }}">{{ name }}{% if settings != standard %} <b>changed</b>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% if note == "saved" %}<p class="note" role="status">Saved. New chats of {{ brand }} use it from now on: {{ brand_settings(chosen) }}.</p>{% endif %}
+{% if note == "no_language" %}<p class="note bad" role="alert">Not saved: the agent needs at least one language.</p>{% endif %}
+
+{% if brand == fixed %}
+<section class="card">
+  <h2>{{ brand }}</h2>
+  <p>This brand always keeps the standard: {{ brand_settings(chosen) }}, all languages, all actions. The test system makes every test parcel for {{ brand }}, so the start page and the tests of the jury must find it unchanged. Please pick another brand.</p>
+</section>
+{% else %}
+<div class="columns even">
+<section class="card">
+  <h2>1. Settings of {{ brand }}</h2>
+  <form method="post" action="/console/brands" class="stack">
+    <input type="hidden" name="brand" value="{{ brand }}">
+    <fieldset><legend>Tone</legend>
+      {% for name, text in TONES.items() %}
+      <label class="pick"><input type="radio" name="tone" value="{{ name }}"{{ " checked" if name == chosen.tone }}><span><b>{{ text }}</b><br><span class="soft">{{ first[name] }}</span></span></label>
+      {% endfor %}
+    </fieldset>
+    <fieldset><legend>The agent may do this without a person</legend>
+      <label class="pick"><input type="checkbox" checked disabled><span><b>Book a new delivery</b> <span class="soft">always</span></span></label>
+      {% for name, text in ALLOWED.items() %}
+      <label class="pick"><input type="checkbox" name="actions" value="{{ name }}"{{ " checked" if name in chosen.actions }}><b>{{ text }}</b></label>
+      {% endfor %}
+      <p class="soft">If a box is empty, the agent says that only the team can do this, and the chat goes to the desk.</p>
+    </fieldset>
+    <fieldset><legend>The agent answers in</legend>
+      {% for name, text in LANGUAGES.items() %}
+      <label class="pick"><input type="checkbox" name="languages" value="{{ name }}"{{ " checked" if name in chosen.languages }}><b>{{ text }}</b></label>
+      {% endfor %}
+      <p class="soft">The agent still reads all four. If a customer writes in another one, it says once, in the customer's language, which ones it answers in.</p>
+    </fieldset>
+    <button data-busy="Saving…">Save</button>
+  </form>
+  {% if chosen != standard %}
+  <form method="post" action="/console/brands">
+    <input type="hidden" name="brand" value="{{ brand }}">
+    {% for name in standard.actions %}<input type="hidden" name="actions" value="{{ name }}">{% endfor %}
+    {% for name in standard.languages %}<input type="hidden" name="languages" value="{{ name }}">{% endfor %}
+    <button class="second" data-busy="Saving…">Back to the standard</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>2. Try it as a customer of {{ brand }}</h2>
+  <p>Now: {{ brand_settings(chosen) }}.</p>
+  <form method="post" action="/" class="stack" target="_blank">
+    <input type="hidden" name="brand" value="{{ brand }}">
+    {{ start_fields() }}
+    <button>Start a chat</button>
+  </form>
+  <p class="soft">It opens in a new tab. The test system can only make parcels for {{ fixed }}. So we write the brand into the customer's name, “Test customer of {{ brand }}”, and our app treats the parcel as one of {{ brand }}.</p>
+  <h2>Good to know</h2>
+  <p class="soft">A chat keeps the settings it began with. The settings are for the agent. A person at the desk may still decide otherwise. Chats from the test endpoints always use the standard.</p>
+</section>
+</div>
+{% endif %}
+{% endblock %}

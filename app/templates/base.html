@@ -18,10 +18,12 @@
   <nav>
     {{ nav("/console", "Chats") }}
     {{ nav("/console/metrics", "Metrics") }}
+    {{ nav("/quality", "Quality") }}
+    {{ nav("/console/brands", "Brands") }}
     {{ nav("/console/ai-log", "AI log") }}
     {{ nav("/console/tms", "TMS health") }}
   </nav>
-  <form method="post" action="/logout"><button class="quiet">Log out</button></form>
+  {% if tab != "Quality" %}<form method="post" action="/logout"><button class="quiet">Log out</button></form>{% endif %}
   {% endif %}
 </header>
 {% endblock %}

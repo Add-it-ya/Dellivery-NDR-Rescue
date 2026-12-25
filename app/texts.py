@@ -6,10 +6,16 @@ Rules for every text, checked by the tests: no word about money off or money bac
 clock times. Only done, returned, already and stopped may say that something is finished.
 """
 
-from app.form import Language
+from app.form import Language, Tone
 
 TEXTS: dict[str, dict[Language, str]] = {
-    # The first message to a customer. stop_hint is added under each of them.
+    # The first message to a customer. Each one begins with hello, and stop_hint is added under it.
+    "hello": {
+        "en": "Hello from Dellivery!",
+        "hi": "Dellivery की ओर से नमस्ते!",
+        "hinglish": "Dellivery ki taraf se namaste!",
+        "ta": "Dellivery-யிலிருந்து வணக்கம்!",
+    },
     "open_day_missed": {
         "en": "Hello from Dellivery! We tried to deliver your {brand} parcel but could not reach you. Which day and time should we come again, for example tomorrow evening?",
         "hi": "Dellivery की ओर से नमस्ते! हमने आपका {brand} पार्सल पहुँचाने की कोशिश की, लेकिन आपसे संपर्क नहीं हो पाया। हम दोबारा किस दिन और किस समय आएँ, जैसे कल शाम?",
@@ -321,6 +327,31 @@ TEXTS: dict[str, dict[Language, str]] = {
         "hinglish": "Humein ab bhi aapke {brand} parcel ke baare mein aapke jawab ka intezaar hai.",
         "ta": "உங்கள் {brand} பார்சல் பற்றிய உங்கள் பதிலுக்காக இன்னும் காத்திருக்கிறோம்.",
     },
+    # When the settings of the brand leave something to the desk, or switch a language off. See brands.py
+    "team_address": {
+        "en": "The address of a {brand} parcel can only be changed by our team.",
+        "hi": "{brand} पार्सल का पता केवल हमारी टीम बदल सकती है।",
+        "hinglish": "{brand} parcel ka address sirf humari team badal sakti hai.",
+        "ta": "{brand} பார்சலின் முகவரியை எங்கள் குழு மட்டுமே மாற்ற முடியும்.",
+    },
+    "team_online": {
+        "en": "Only our team can switch a {brand} parcel to online payment.",
+        "hi": "{brand} पार्सल के लिए ऑनलाइन भुगतान केवल हमारी टीम शुरू कर सकती है।",
+        "hinglish": "{brand} parcel ke liye online payment sirf humari team shuru kar sakti hai.",
+        "ta": "{brand} பார்சலை ஆன்லைன் கட்டணத்திற்கு எங்கள் குழு மட்டுமே மாற்ற முடியும்.",
+    },
+    "team_return": {
+        "en": "Only our team can send a {brand} parcel back.",
+        "hi": "{brand} पार्सल केवल हमारी टीम वापस भेज सकती है।",
+        "hinglish": "{brand} parcel sirf humari team wapas bhej sakti hai.",
+        "ta": "{brand} பார்சலை எங்கள் குழு மட்டுமே திருப்பி அனுப்ப முடியும்.",
+    },
+    "only_languages": {
+        "en": "You can go on writing in English. For your {brand} parcel, our answers come in: {languages}. For a person, reply TEAM.",
+        "hi": "आप हिन्दी में लिखते रह सकते हैं। {brand} पार्सल के लिए हमारे जवाब इनमें आते हैं: {languages}। किसी व्यक्ति से बात करने के लिए TEAM लिखें।",
+        "hinglish": "Aap Hinglish mein likhte reh sakte hain. {brand} parcel ke liye humare jawab inmein aate hain: {languages}. Kisi insaan se baat ke liye TEAM likhiye.",
+        "ta": "நீங்கள் தமிழிலேயே எழுதலாம். {brand} பார்சலுக்கு எங்கள் பதில்கள் இவற்றில் வரும்: {languages}. எங்கள் குழுவுடன் பேச TEAM என்று எழுதுங்கள்.",
+    },
     # The numbered menu, used when we did not understand the customer twice
     "menu": {
         "en": "Please reply with a number:",
@@ -369,5 +400,50 @@ TEXTS: dict[str, dict[Language, str]] = {
         "hi": "जैसे: मकान नंबर 12, गांधी रोड, पोस्ट ऑफ़िस के पास, 400013",
         "hinglish": "Jaise: House 12, Gandhi Road, post office ke paas, 400013",
         "ta": "உதாரணம்: வீட்டு எண் 12, காந்தி ரோடு, போஸ்ட் ஆபீஸ் அருகில், 400013",
+    },
+}
+
+# The tone of a brand exchanges these texts. All questions and facts stay the same.
+TONES: dict[Tone, dict[str, dict[Language, str]]] = {
+    "neutral": {},
+    "warm": {
+        "hello": {
+            "en": "Hi! 😊 Dellivery here.",
+            "hi": "नमस्ते जी! 😊 हम Dellivery से हैं।",
+            "hinglish": "Namaste ji! 😊 Hum Dellivery se hain.",
+            "ta": "வணக்கம்! 😊 நாங்கள் Dellivery.",
+        },
+        "done": {
+            "en": "Done! We are happy to help 😊",
+            "hi": "हो गया! आपकी मदद करके अच्छा लगा 😊",
+            "hinglish": "Ho gaya! Aapki madad karke achha laga 😊",
+            "ta": "முடிந்தது! உங்களுக்கு உதவியதில் மகிழ்ச்சி 😊",
+        },
+        "to_team": {
+            "en": "Do not worry, our team will help you right here.",
+            "hi": "चिंता न करें, हमारी टीम यहीं आपकी मदद करेगी।",
+            "hinglish": "Chinta mat kijiye, humari team yahin aapki madad karegi.",
+            "ta": "கவலை வேண்டாம், எங்கள் குழு இங்கேயே உங்களுக்கு உதவும்.",
+        },
+    },
+    "formal": {
+        "hello": {
+            "en": "Dear customer, this is Dellivery.",
+            "hi": "आदरणीय ग्राहक, यह Dellivery का संदेश है।",
+            "hinglish": "Aadarniya grahak, yeh Dellivery ka sandesh hai.",
+            "ta": "மதிப்பிற்குரிய வாடிக்கையாளரே, இது Dellivery-யின் செய்தி.",
+        },
+        "done": {
+            "en": "Done. Thank you for your confirmation.",
+            "hi": "हो गया। पुष्टि के लिए धन्यवाद।",
+            "hinglish": "Ho gaya. Confirmation ke liye dhanyavaad.",
+            "ta": "முடிந்தது. உறுதிப்படுத்தியதற்கு நன்றி.",
+        },
+        "to_team": {
+            "en": "Our team will look into this matter and reply to you in this chat.",
+            "hi": "यह मामला हमारी टीम देखेगी और आपको इसी चैट में उत्तर देगी।",
+            "hinglish": "Yeh maamla humari team dekhegi aur aapko isi chat mein uttar degi.",
+            "ta": "இந்த விஷயத்தை எங்கள் குழு கவனித்து, இந்த உரையாடலில் உங்களுக்குப் பதில் அளிக்கும்.",
+        },
     },
 }

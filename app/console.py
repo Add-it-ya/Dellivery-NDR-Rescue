@@ -8,18 +8,22 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
+from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 
-from app import metrics
+from app import cost, metrics
 from app.accounts import call_counts, client_for
+from app.brands import SANDBOX_BRAND, known_brands, settings_of
 from app.chat import delivery_times, desk_books, desk_says, hand_back, now_ist, person_of, take_over
 from app.db import Session
 from app.intake import contact
 from app.login import from_our_site, logged_in
-from app.models import AiRequest, Conversation, Message, Ndr, OptOut, SiteChat, TmsWrite
+from app.models import AiRequest, Brand, Conversation, Message, Ndr, OptOut, SiteChat, TmsWrite
 from app.pages import page
 from app.reader import INSTRUCTIONS
-from app.state import State
+from app.replies import say
+from app.state import BrandSettings, State
+from app.texts import TONES
 from app.timeline import timeline_of
 from app.tms import TmsUnavailable
 
@@ -76,7 +80,7 @@ def chats(
         last = select(func.max(Message.id)).where(Message.conversation_id.in_(ids)).group_by(Message.conversation_id)
         last = {line.conversation_id: line for line in session.scalars(select(Message).where(Message.id.in_(last)))}
         by_visitor = set(session.scalars(select(SiteChat.conversation_id).where(SiteChat.conversation_id.in_(ids))))
-        brands = session.scalars(select(Ndr.ndr["brand"].as_string()).distinct()).all()
+        brands = known_brands(session)
 
     filters = {"status": status, "brand": brand, "reason": reason, "lang": lang, "source": source, "q": q}
 
@@ -85,7 +89,7 @@ def chats(
         return "/console?" + urlencode({name: value for name, value in (filters | changes).items() if value})
 
     total = counts.get(status, 0) if status else sum(counts.values())
-    facts = {"counts": counts, "rows": found, "last": last, "brands": [(name, name) for name in sorted(brands)]}
+    facts = {"counts": counts, "rows": found, "last": last, "brands": [(name, name) for name in brands]}
     facts |= {"by_visitor": by_visitor, "link_to": link_to, "p": p, "pages": _pages(total)}
     return page(request, "chats.html", **facts, **filters)
 
@@ -166,6 +170,37 @@ def start(ndr_id: str) -> Response:
     return _back_to("own", row.awb, row.conversation_id or "", note)
 
 
+# The settings of the brands
+
+
+@router.get("/brands")
+def brands(request: Request, brand: str = "", note: str = "") -> Response:
+    with Session() as session:
+        saved = {name: settings_of(session, name) for name in known_brands(session)}
+    others = [name for name in saved if name != SANDBOX_BRAND]
+    shown = brand if brand in saved else (others or [SANDBOX_BRAND])[0]
+    first = {tone: say("open_day_missed", "en", tone, brand=shown) for tone in TONES}
+    facts = {"saved": saved, "brand": shown, "chosen": saved[shown], "standard": BrandSettings(), "first": first}
+    return page(request, "brands.html", **facts, fixed=SANDBOX_BRAND, note=note)
+
+
+@router.post("/brands")
+def save_brand(
+    brand: str = Form(), tone: str = Form("neutral"), actions: list[str] = Form([]), languages: list[str] = Form([])
+) -> Response:
+    with Session.begin() as session:
+        if brand == SANDBOX_BRAND or brand not in known_brands(session):
+            raise HTTPException(400, "This brand has no settings.")
+        note = "saved" if languages else "no_language"
+        if languages:
+            try:
+                new = BrandSettings(tone=tone, actions=actions, languages=languages)
+            except ValidationError:
+                raise HTTPException(400, "We do not know this setting.") from None
+            session.merge(Brand(name=brand, settings=new.model_dump()))
+    return RedirectResponse(f"/console/brands?{urlencode({'brand': brand, 'note': note})}", 303)
+
+
 # The numbers, the AI log and the TMS
 
 
@@ -173,7 +208,9 @@ def start(ndr_id: str) -> Response:
 def numbers(request: Request, source: str = "") -> Response:
     cases = metrics.cases(source)
     tables = {name: metrics.by(cases, name) for name in ("reason", "language", "brand")}
-    return page(request, "metrics.html", total=metrics.sum_up(cases), tables=tables, source=source)
+    total = metrics.sum_up(cases)
+    bill = cost.cost(source, total["contacted"], total["rescued"])
+    return page(request, "metrics.html", total=total, tables=tables, source=source, bill=bill, prices=cost)
 
 
 @router.get("/ai-log")

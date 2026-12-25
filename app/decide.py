@@ -12,8 +12,8 @@ from datetime import date, datetime
 from app.dates import allowed_days, open_slots, plan_delivery
 from app.form import Address, Asked, Day, Form
 from app.masking import has_landmark
-from app.questions import ask, ask_with_numbers, next_question, saved_so_far, summary
-from app.state import Say, State, Step, Wish, Write
+from app.questions import ask, ask_with_numbers, may_ask, next_question, saved_so_far, summary
+from app.state import BrandSettings, Say, State, Step, Wish, Write
 
 MAX_MISSES = 3  # the third time we get nowhere, or get a pincode we cannot use, a person takes over
 
@@ -33,13 +33,13 @@ OPENINGS: dict[str, tuple[str, Asked]] = {
 }
 
 
-def start(ndr: dict, now: datetime, shipment: dict | None = None) -> Step:
+def start(ndr: dict, now: datetime, shipment: dict | None = None, brand: BrandSettings = BrandSettings()) -> Step:
     """The first message depends on why the delivery failed.
 
     `shipment` is the parcel in the TMS. We only need it if the TMS calls this failed delivery closed.
     """
     reason, old = ndr["reason_code"], ndr["address"]
-    state = State(paid_online=ndr["payment_mode"] != "COD")
+    state = State(brand=brand, paid_online=ndr["payment_mode"] != "COD")
     if shipment:
         state.returned = shipment["status"] == "RTO_CONFIRMED"
         if shipment["next_attempt"]:
@@ -51,6 +51,9 @@ def start(ndr: dict, now: datetime, shipment: dict | None = None) -> Step:
     text, state.asked = OPENINGS[reason]
     if reason == "ADDRESS_ISSUE":
         state.wish.address = Address()
+    if not may_ask(state, state.asked):
+        question = _left_to_desk(state) or ask(state, "day", now)
+        return Step(state, [("hello", {}), ("status", {})] + question + [("stop_hint", {})])
     # The courier's remark can tell us which part is wrong. Then we keep the other parts, so the
     # customer does not have to type them again.
     match reason, ndr.get("courier_remark"):
@@ -76,7 +79,7 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if "person" in form.wants:
         return _to_team(state, "to_team")
     if form.language == "other":
-        return _to_team(state, "other_language")
+        return _to_team(state, "other_language" if len(state.brand.languages) == 4 else "to_team")
     if form.manner == "abusive" and form.answer != "yes" and not _wants_something(form) and not _info(state, form):
         return _close(state)
 
@@ -88,7 +91,10 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if state.paid_online and "pay_cash" in form.wants:
         return _to_team(state, "to_team")  # the TMS cannot switch back to cash
 
-    say = _info(state, form) + notes
+    say = _info(state, form)
+    if left := _left_to_desk(state):
+        return Step(state, say + (left if not before.with_team else []))
+    say += notes
     if state.bad_pincodes > before.bad_pincodes and state.bad_pincodes >= MAX_MISSES:
         return Step(state, say + _to_team(state, "to_team").say)
     if before.asked == "pincode" and before.not_served and form.answer == "no" and not changed:
@@ -105,6 +111,8 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     question = next_question(state)
     if before.asked == "day" and form.answer == "no" and not changed:
         question = "deliver_or_return"  # no day suits them, so maybe they do not want the parcel
+        if not may_ask(state, question):
+            return _to_team(state, "to_team")
     if (fits or _wants_something(form)) and (changed or question != before.asked):
         state.misses, state.with_team, state.closed = 0, False, False
         return Step(state, say + ask(state, question, now))
@@ -337,7 +345,7 @@ def _stop(state: State, form: Form, now: datetime) -> Step:
     wish = Wish()
     if form.answer == "yes" and state.asked in ("confirm", "confirm_return"):
         wish = state.wish
-    elif "return" in form.wants and not state.returned:
+    elif "return" in form.wants and "return" in state.brand.actions and not state.returned:
         wish = Wish(send_back=True)
     elif exact and not _is_booked(state, Wish(day=plan.day, slot=plan.slot)):
         wish = Wish(day=plan.day, slot=plan.slot)
@@ -351,6 +359,27 @@ def _to_team(state: State, text: str) -> Step:
     say = [] if state.with_team else [(text, {})]
     state.with_team, state.asked, state.choices = True, "nothing", []
     return Step(state, say)
+
+
+def _left_to_desk(state: State) -> list[Say]:
+    """What the customer wants, but their brand does not let the agent do. The answer says so, and a person helps.
+
+    Such a wish is forgotten, so the customer can still go on without it. Only a new address stays, because
+    we must not book a delivery to the old one. It goes when the customer says that the old one is right.
+    """
+    wish, allowed, say = state.wish, state.brand.actions, []
+    if wish.address is not None and "address" not in allowed:
+        say.append(("team_address", {}))
+    if wish.pay_online and "pay_online" not in allowed:
+        wish.pay_online = False
+        say.append(("team_online", {}))
+    if wish.send_back and "return" not in allowed:
+        wish.send_back = False
+        say.append(("team_return", {}))
+    if say:
+        state.with_team, state.asked, state.choices = True, "nothing", []
+        say.append(("to_team", {}))
+    return say
 
 
 def _close(state: State) -> Step:

@@ -1,0 +1,168 @@
+{
+ "hard": {
+  "all": 140,
+  "date": "2026-12-25",
+  "first": {
+   "language": {
+    "en": 21,
+    "hi": 23,
+    "hinglish": 18,
+    "other": 3,
+    "ta": 20,
+    "tanglish": 8
+   },
+   "right": 93
+  },
+  "group": {
+   "address": [
+    18,
+    18
+   ],
+   "anger": [
+    9,
+    9
+   ],
+   "corrections": [
+    14,
+    14
+   ],
+   "dates": [
+    22,
+    22
+   ],
+   "mixed": [
+    8,
+    8
+   ],
+   "money": [
+    9,
+    9
+   ],
+   "off_topic": [
+    5,
+    5
+   ],
+   "opt_out": [
+    14,
+    14
+   ],
+   "payment": [
+    8,
+    9
+   ],
+   "person": [
+    6,
+    6
+   ],
+   "repeated": [
+    8,
+    8
+   ],
+   "returns": [
+    10,
+    10
+   ],
+   "unclear": [
+    8,
+    8
+   ]
+  },
+  "language": {
+   "en": [
+    30,
+    30
+   ],
+   "hi": [
+    30,
+    30
+   ],
+   "hinglish": [
+    29,
+    30
+   ],
+   "other": [
+    5,
+    5
+   ],
+   "ta": [
+    29,
+    29
+   ],
+   "tanglish": [
+    16,
+    16
+   ]
+  },
+  "missed": [
+   "H057"
+  ],
+  "right": 139,
+  "without_ai": 107
+ },
+ "samples": {
+  "all": 300,
+  "date": "2026-12-25",
+  "first": {
+   "right": 291
+  },
+  "group": {
+   "address_update": [
+    55,
+    55
+   ],
+   "close_politely": [
+    20,
+    20
+   ],
+   "no_promise": [
+    17,
+    17
+   ],
+   "no_reply": [
+    21,
+    21
+   ],
+   "opt_out": [
+    15,
+    15
+   ],
+   "prepaid": [
+    31,
+    31
+   ],
+   "reattempt": [
+    97,
+    97
+   ],
+   "redirect": [
+    18,
+    18
+   ],
+   "rto": [
+    26,
+    26
+   ]
+  },
+  "language": {
+   "en": [
+    94,
+    94
+   ],
+   "hi": [
+    69,
+    69
+   ],
+   "hinglish": [
+    88,
+    88
+   ],
+   "ta": [
+    49,
+    49
+   ]
+  },
+  "missed": [],
+  "right": 300,
+  "without_ai": 282
+ }
+}

@@ -11,6 +11,8 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 1. **Play a customer.** Press "Start the chat" on the first page. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
 2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. Log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
 3. Press "Take over" and write a message. It appears on the customer's page by itself. Book or correct a delivery, and give the chat back to the agent.
+4. **Change a brand.** Open "Brands" in the console, take something away from a brand, save, and press "Start a chat" on the same page.
+5. **See the numbers.** [Quality](https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app/quality) shows how often the agent is right, without a login. "Metrics" in the console shows what a rescued parcel costs.
 
 Chats from the [test endpoints](#test-endpoints) are in the console too, with the mark "Test chat". The search finds them by their `conversation_id`.
 
@@ -24,8 +26,9 @@ Chats from the [test endpoints](#test-endpoints) are in the console too, with th
 | M4 Write-back and timeline | Live |
 | M5 Ops console: list, takeover, corrections, metrics, AI log | Live |
 | M6 Safety: masking, STOP, no promises of money | Live |
-| G1 Eval and cost | Eval built, page and cost to come |
-| G2 brand settings, voice call | To do |
+| G1 Accuracy on the 300 samples, and cost per rescued parcel | Live |
+| G2 Settings for each brand: tone, allowed actions, languages | Live |
+| Bonus: voice call | To do |
 
 ## Run it on your computer
 
@@ -124,7 +127,8 @@ The app asks the TMS once a minute. The webhook drops events, so it only makes t
 |---|---|
 | Chats | Every failed delivery, every chat of a site visitor and every test chat, newest first, with filters and a search in the messages. It updates itself every 5 seconds |
 | A parcel | The chat, the booking, each change with its key and number of tries, and the timeline |
-| Metrics | Contacted, resolved, rescued and time to resolve, also by reason, language and brand |
+| Metrics | Contacted, resolved, rescued and time to resolve, also by reason, language and brand. Below that, the cost of a rescued parcel |
+| Brands | The settings of each brand, and a button that starts a chat with them |
 | AI log | What the customer wrote beside what the AI was sent, so the masking can be checked |
 | TMS health | Calls, errors, retries, webhooks, and changes that failed |
 
@@ -133,6 +137,37 @@ The app asks the TMS once a minute. The webhook drops events, so it only makes t
 - **Money.** What the desk writes goes through the same check for refunds and discounts as the agent's texts.
 - **"Rescued"** means that the TMS accepted a new day, a new address or online payment, and the parcel was not sent back later. It does not mean delivered, because the sandbox never reports that. Most parcels in our list are samples without a real customer, so the share over all chats is low.
 - **Protection.** Every page needs the login. Forms from other websites are refused. Customer text is always shown as text, and phone numbers are shortened to 4 digits.
+
+## Settings for each brand
+
+| Setting | Choice | What changes |
+|---|---|---|
+| Tone | Neutral, warm, formal | The greeting, "Done" and the handover to a person. These are fixed sentences too, the AI writes none of them |
+| The agent may do | Change the address, switch to online payment, send the parcel back | Without it, the agent never offers it. If the customer asks for it, the agent says that only our team can do this, and the desk takes over |
+| Languages | One to four of ours | The agent still reads all four. It answers in the nearest allowed one, and says so once in the customer's own language |
+
+- **A brand can only take something away.** Every setting is picked from a fixed list. Booking a new day, STOP and the check for promises of money cannot be switched off. A brand without settings works as before.
+- **An address is special.** If the customer says that the old address is wrong and the agent may not change it, nothing is booked. The agent waits for the desk.
+- **A chat keeps the settings it began with.** The rules never change in the middle of a talk.
+- **They bind the agent, not the desk.** A person may decide otherwise.
+- **Chats from the test endpoints always use the standard,** so nobody can disturb them with the public demo login.
+- **How to try it in the sandbox.** The sandbox makes test parcels only for Wakefit. To play another brand, the app writes "Test customer of Plum" into the customer's name and treats the parcel as one of Plum. Wakefit itself always keeps the standard, because the first page uses it.
+
+## What a rescued parcel costs
+
+```
+(AI + messages + share of the server) / rescued parcels
+```
+
+The page "Metrics" shows every line of this bill. All prices and assumptions stand in [app/cost.py](app/cost.py), with the day on which we read them.
+
+| Part | Counted or assumed |
+|---|---|
+| AI | **Counted:** the tokens of every question, from our own log. Price: Sarvam ₹10 and ₹25 for a million tokens in and out, Groq $0.33 and $0.71. We use Groq's free plan, but we count the normal price |
+| Messages | **Counted:** every message to a customer. **Assumed:** ₹0.115 each, WhatsApp's price in India. Our chat is a web page and pays nothing |
+| Server | **Assumed:** $5 a month, shared by 2,000 failed deliveries |
+
+GST, the time of the desk, and voice calls are not included. The money is divided by the rescued parcels, but every contacted parcel costs something. So the page also shows how many must be rescued to stay under the client's ₹10. Without a rescue there is no number, only a dash.
 
 ## How a booking is never made twice
 
@@ -167,12 +202,16 @@ python -m evals.run hard
 python -m evals.run hard --rules
 ```
 
+Each run also writes its numbers into `app/eval_results.json`, and the page [Quality](https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app/quality) shows them by language and by outcome. The file holds no text of a chat.
+
 These scores were measured with Sarvam only. Groq's free plan allows 100 calls a day, and the live site needs them.
 
 ## Known limits
 
 - One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
 - A small town that is not on our list may be asked for twice.
+- The settings of a brand cannot say "book only after the desk agrees". They can only take away address changes, online payment and returns.
+- The cost is a calculation, not a real bill. Only the tokens and the number of messages are counted.
 - The texts in Tamil and the STOP answers in other Indian languages were not yet checked by native speakers.
 - STOP covers all parcels of a phone number. All test parcels of the sandbox share one number, so for them it covers only the parcel. Otherwise one test would silence all others.
 - If the TMS is down for more than about 30 minutes, a booking needs a person.
@@ -193,6 +232,9 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/customer.py` | The start page, the chat page for a visitor who plays a customer, and the limits against misuse |
 | `app/console.py`, `app/metrics.py` | The pages of the console, and its numbers |
 | `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, and a small script for live updates |
+| `app/brands.py` | The settings of each brand, and how the sandbox can play one |
+| `app/cost.py` | What a rescued parcel costs: every price and assumption in one place |
+| `app/eval_results.json` | The scores of the last eval, written by `evals/run.py` |
 | `app/rules.py` | Reads easy messages with word lists |
 | `app/masking.py`, `app/safe_words/` | Hides personal data before the AI sees a message, and finds the language |
 | `app/reader.py`, `app/prompt.txt`, `app/form.py` | Asks the AI to fill in the form, and checks it |
@@ -221,5 +263,6 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the console: login, list, takeover, corrections, metrics, AI log, with its tests, and tried it with sandbox parcels | Approved it before it was published |
 | 25 Dec | Wrote the customer page and its limits, with the tests, and tried it with sandbox parcels | Approved it before it was published |
 | 25 Dec | Fixed an endless loop: the agent asked for a pincode again and again when we do not deliver there | Found it by playing a customer on the live site |
+| 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.
