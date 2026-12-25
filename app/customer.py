@@ -1,0 +1,155 @@
+"""The pages for customers: the start page, and a chat that looks like a messenger. No login.
+
+A visitor plays a customer of our own TMS sandbox. What a message means and what we answer is decided in
+chat.py, exactly as for the test endpoints. Anyone can open these pages, so here are also the limits that
+protect our TMS calls and our AI money. They count what is in the database, so a restart does not reset them.
+"""
+
+import hashlib
+import hmac
+import logging
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session as DbSession
+
+from app.accounts import client_for
+from app.chat import customer_is_silent, customer_says
+from app.config import settings
+from app.db import Session, utcnow
+from app.decide import OPENINGS
+from app.form import Language
+from app.intake import take_in
+from app.login import from_our_site
+from app.models import AiRequest, Conversation, Message, Ndr, SiteChat
+from app.pages import page
+from app.rules import says_stop
+from app.state import State
+from app.tms import TmsRejected, TmsUnavailable
+
+log = logging.getLogger("ndr")
+router = APIRouter(dependencies=[Depends(from_our_site)], include_in_schema=False)
+
+# How long we look back, how much one visitor may do in that time, and how much all visitors together.
+# A new chat costs 2 TMS calls. So all new chats together use at most 12 of our 28 calls a minute.
+MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
+NEW_CHATS = [(MINUTE, 4, 6), (HOUR, 20, 60)]
+MESSAGES = [(MINUTE, 15, 40), (HOUR, 200, 600)]
+AI_QUESTIONS = [(DAY, 100, 300)]  # 300 cost about 11 rupees. After that only our word lists read
+
+# One request can wait more than a minute for a slow TMS. The server works on 40 requests at once, and
+# customers here may use only 10 of them. So the test endpoints and the console always find a free one.
+_places = threading.BoundedSemaphore(10)
+_one_start = threading.Lock()
+
+
+@router.get("/")
+def home(request: Request, problem: str = "") -> Response:
+    return page(request, "home.html", status_code=429 if problem else 200, problem=problem)
+
+
+@router.post("/")
+def start(request: Request, reason: str = Form(), lang: Language = Form()) -> Response:
+    """Make a test parcel whose delivery failed, and open the chat about it."""
+    if reason not in OPENINGS:
+        raise HTTPException(400, "We do not know this reason.")
+    with _place() as free:
+        opened = _open_chat(_visitor(request), reason, lang) if free else None
+    return RedirectResponse(f"/chat/{opened}", 303) if opened else home(request, "busy")
+
+
+@router.get("/chat/{chat_id}")
+def chat_page(request: Request, chat_id: str, problem: str = "") -> Response:
+    with Session() as session:
+        _owner(session, chat_id)
+        chat = session.get_one(Conversation, chat_id)
+        messages = select(Message).where(Message.conversation_id == chat_id).order_by(Message.id)
+        messages = session.scalars(messages).all()
+    facts = {"chat": chat, "messages": messages, "state": State.model_validate(chat.state), "problem": problem}
+    return page(request, "chat.html", status_code=429 if problem else 200, **facts)
+
+
+@router.post("/chat/{chat_id}")
+def write(request: Request, chat_id: str, text: str = Form("")) -> Response:
+    """An empty message means that the customer did not answer for an hour, as in the test endpoints."""
+    with _place() as free:
+        with Session() as session:
+            visitor = _owner(session, chat_id)
+            new_stop = says_stop(text) and session.get_one(Conversation, chat_id).status != "stopped"
+            allowed = new_stop or not _too_many(session, visitor, MESSAGES, Message)  # a STOP always works
+            use_ai = not _too_many(session, visitor, AI_QUESTIONS, AiRequest)
+        if not free or not allowed:
+            return chat_page(request, chat_id, "busy")
+        if text.strip():
+            customer_says(chat_id, text, use_ai)
+        else:
+            customer_is_silent(chat_id)
+    return RedirectResponse(f"/chat/{chat_id}", 303)
+
+
+def _open_chat(visitor: str, reason: str, lang: str) -> str | None:
+    """Returns the id of the chat, or None if there are too many or the TMS does not answer."""
+    with _one_start, Session.begin() as session:  # one at a time, so ten clicks at once are counted as ten
+        if _too_many(session, visitor, NEW_CHATS, SiteChat):
+            return None
+        site_chat = SiteChat(visitor=visitor)  # saved before we call the TMS, so a failed try counts too
+        session.add(site_chat)
+    client = client_for("own")
+    try:
+        awb = client.make_test_parcel(reason, lang, give_up_after=15)
+        ndr = client.get_ndr(awb, give_up_after=15)
+    except (TmsUnavailable, TmsRejected) as problem:
+        log.warning("Could not make a test parcel: %s", problem)
+        return None
+    if ndr is None:
+        return None
+    # The polling may find the new parcel before us, after us or at the same moment. take_in saves it only
+    # once, together with its chat. So we take in the parcel too, and then use the chat that is there.
+    take_in(client, ndr)
+    with Session.begin() as session:
+        opened = session.get_one(Ndr, ndr["ndr_id"]).conversation_id
+        session.get_one(SiteChat, site_chat.id).conversation_id = opened
+    return opened
+
+
+def _owner(session: DbSession, chat_id: str) -> str:
+    """The visitor who opened this chat. Chats that did not start on our page cannot be read here."""
+    visitor = session.scalar(select(SiteChat.visitor).where(SiteChat.conversation_id == chat_id))
+    if visitor is None:
+        raise HTTPException(404, "There is no such chat.")
+    return visitor
+
+
+def _too_many(session: DbSession, visitor: str, limits: list, table: type) -> bool:
+    """Has this visitor, or have all together, used up one of the limits? We count rows of `table`."""
+    for time, for_one, for_all in limits:
+        rows = select(SiteChat.visitor, func.count()).where(table.at > utcnow() - time).group_by(SiteChat.visitor)
+        if table is not SiteChat:
+            rows = rows.join(table, table.conversation_id == SiteChat.conversation_id)
+        if table is Message:
+            rows = rows.where(Message.who == "customer")
+        used = dict(session.execute(rows).all())
+        if used.get(visitor, 0) >= for_one or sum(used.values()) >= for_all:
+            return True
+    return False
+
+
+@contextmanager
+def _place() -> Iterator[bool]:
+    free = _places.acquire(blocking=False)
+    try:
+        yield free
+    finally:
+        if free:
+            _places.release()
+
+
+def _visitor(request: Request) -> str:
+    """The visitor's internet address, scrambled with our secret. So we can count visitors without knowing them."""
+    address = request.headers.get("x-real-ip") or request.client.host  # Railway writes the real one into x-real-ip
+    return hmac.new(settings.secret_key.get_secret_value().encode(), address.encode(), hashlib.sha256).hexdigest()

@@ -9,19 +9,17 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import Response
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from app import console, eval_api, login
+from app import console, customer, eval_api, login
 from app.accounts import OWN_KEY, cipher, client_for, forget_old_keys
 from app.chat import follow_up_silent_customers, tell_waiting_customers
 from app.config import settings
 from app.db import Base, Session, engine, utcnow
 from app.intake import Intake
 from app.models import Ndr, TmsWrite
-from app.pages import page
 from app.writes import send_due
 
 logging.basicConfig(level=logging.INFO)
@@ -61,16 +59,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
 app.state.intake = intake  # the console shows when it last read the list
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")))
+app.include_router(customer.router)
 app.include_router(login.router)
 app.include_router(console.router)
 if settings.eval_enabled:
     cipher()  # if SECRET_KEY is missing, fail now and not when the first tester comes
     app.include_router(eval_api.router)
-
-
-@app.get("/", include_in_schema=False)
-def home(request: Request) -> Response:
-    return page(request, "home.html")
 
 
 @app.post("/webhooks/ndr")

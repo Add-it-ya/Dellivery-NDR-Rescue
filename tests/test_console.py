@@ -66,9 +66,11 @@ def test_no_page_and_no_button_without_login(tms):  # noqa: F811
     stranger = visitor()
     for path in ("", "/parcels/own/DLV1", "/metrics", "/ai-log", "/tms"):
         answer = stranger.get(f"/console{path}")
-        assert answer.status_code == 303 and answer.headers["location"] == "/login" and "DLV1" not in answer.text
+        assert (
+            answer.status_code == 303 and answer.headers["location"].startswith("/login?") and "DLV1" not in answer.text
+        )
     for path in (f"/chats/{talk}/take-over", "/deliveries/NDR-DLV1/start"):
-        assert stranger.post(f"/console{path}").headers["location"] == "/login"
+        assert stranger.post(f"/console{path}").headers["location"] == "/login?then=/console"
     assert get(talk).status == "open"
 
 
@@ -86,6 +88,21 @@ def test_a_wrong_password_or_name_does_not_get_in():
         browser = visitor()
         assert browser.post("/login", data=wrong).status_code == 401
         assert browser.get("/console").status_code == 303
+
+
+def test_after_the_login_they_get_the_page_they_wanted(tms):  # noqa: F811
+    talk, _ = begin(tms.add_parcel("DLV1"))
+    browser, wanted = visitor(), f"/console/parcels/own/DLV1?chat={talk}"
+    login_page = browser.get(wanted).headers["location"]
+    assert f'name="then" value="{wanted}"' in browser.get(login_page).text
+    wrong = browser.post("/login", data={"user": "desk", "password": "x", "then": wanted})
+    assert f'name="then" value="{wanted}"' in wrong.text  # also after a typing mistake
+    assert browser.post("/login", data=DEMO | {"then": wanted}).headers["location"] == wanted
+
+
+def test_the_login_never_leads_to_another_site():
+    for elsewhere in ("https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", ""):
+        assert visitor().post("/login", data=DEMO | {"then": elsewhere}).headers["location"] == "/console"
 
 
 def test_nobody_can_make_a_cookie():

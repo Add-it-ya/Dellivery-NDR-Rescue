@@ -7,7 +7,7 @@
 {% endmacro %}
 {% block content %}
 <p class="back"><a href="/console">← All chats</a></p>
-<h1>{{ ndr.awb }} {% if is_test %}<span class="tag">Test chat</span>{% endif %}
+<h1>{{ ndr.awb }} {% if tag %}<span class="tag">{{ tag }}</span>{% endif %}
   <small>{{ ndr.brand }} · {{ REASONS.get(ndr.reason_code, ndr.reason_code) }}</small></h1>
 {% if note in WORKED %}<p class="note" role="status">{{ WORKED[note] }}</p>{% endif %}
 {% if note in PROBLEMS %}<p class="note bad" role="alert">{{ PROBLEMS[note] }}</p>{% endif %}

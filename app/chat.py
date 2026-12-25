@@ -71,8 +71,11 @@ def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tup
         return chat.id, _answer(session, chat, step)
 
 
-def customer_says(conversation_id: str, text: str) -> list[str]:
-    """Handle one customer message from start to end. Returns our answer: one message, or none."""
+def customer_says(conversation_id: str, text: str, use_ai: bool = True) -> list[str]:
+    """Handle one customer message from start to end. Returns our answer: one message, or none.
+
+    `use_ai` is False when the visitors of our own page have used up the AI of the day.
+    """
     with _lock_of(conversation_id):  # one message at a time in each chat
         with Session.begin() as session:
             chat = session.get_one(Conversation, conversation_id)
@@ -83,7 +86,7 @@ def customer_says(conversation_id: str, text: str) -> list[str]:
                 chat.status = "stopped"  # they may have said it in a chat about another parcel
                 return []
         try:
-            return _handle(chat, message)
+            return _handle(chat, message, use_ai)
         except Exception:  # whatever went wrong, the customer still gets an answer
             log.exception("Chat %s has a problem. A person takes over.", conversation_id)
             with Session.begin() as session:
@@ -92,11 +95,11 @@ def customer_says(conversation_id: str, text: str) -> list[str]:
                 return _answer(session, chat, Step(state, [("to_team", {})]))
 
 
-def _handle(chat: Conversation, message: Message) -> list[str]:
+def _handle(chat: Conversation, message: Message, use_ai: bool) -> list[str]:
     # The AI and the TMS can take seconds, so no database connection is kept open here.
     state = State.model_validate(chat.state)
     if not state.person_writing:
-        state, form, language = _understand(chat, message.text)
+        state, form, language = _understand(chat, message.text, use_ai)
     elif rules.says_stop(message.text):  # a STOP always works
         form, language = Form(wants=["stop_messages"]), chat.lang
     else:
@@ -280,7 +283,7 @@ def _desk_must_wait(session: DbSession, chat: Conversation) -> str | None:
 # Reading
 
 
-def _understand(chat: Conversation, text: str) -> tuple[State, Form, str]:
+def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, Form, str]:
     """What the message means, and the language to answer in. Numbers and simple words need no AI."""
     state = State.model_validate(chat.state)
     language = detect_language(text)
@@ -298,11 +301,11 @@ def _understand(chat: Conversation, text: str) -> tuple[State, Form, str]:
 
     masked, form = mask(text), None
     can_be_read = re.search(r"\w", re.sub(r"\[UNKNOWN\d+\]", "", masked.text))
-    if can_be_read or state.asked in ASKED_FOR:  # if every word is hidden, the AI could only guess
+    if use_ai and (can_be_read or state.asked in ASKED_FOR):  # if every word is hidden, the AI could only guess
         form, calls = reader.read(masked.text, state.asked, language)
         with Session.begin() as session:
             session.add_all(AiRequest(conversation_id=chat.id, **vars(call)) for call in calls)
-    if form is None or form == Form(language=form.language):  # both AI services failed, or found nothing
+    if form is None or form == Form(language=form.language):  # no AI, or it found nothing
         rough = rules.read_roughly(text, masked)
         form = rough.model_copy(update={"language": form.language}) if form else rough
     _correct(form, text, state)

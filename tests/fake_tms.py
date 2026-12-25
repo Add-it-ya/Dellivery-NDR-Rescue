@@ -105,6 +105,10 @@ class FakeTms:
                 return httpx.Response(
                     200, json={"data": [ndr | {"status": "closed" if self._solved(ndr) else "open"}] if ndr else []}
                 )
+            if parts[2] == "sandbox":  # makes a new parcel whose delivery failed
+                body, awb = json.loads(request.content), f"DLVS{len(self.parcels):08X}"
+                self.add_parcel(awb, body["reason_code"], language=body["language"], hours_ago=0)
+                return httpx.Response(200, json={"awb": awb})
             if parts[2] == "pincodes":
                 valid = len(parts[3]) == 6
                 served = valid and parts[3] not in NOT_SERVED

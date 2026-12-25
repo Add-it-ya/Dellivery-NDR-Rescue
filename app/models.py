@@ -86,6 +86,17 @@ class Message(Base):
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class SiteChat(Base):
+    """A chat that somebody opened on our start page to play a customer."""
+
+    __tablename__ = "site_chats"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    visitor: Mapped[str] = mapped_column(index=True)  # who opened it, scrambled, see customer.py
+    conversation_id: Mapped[str | None] = mapped_column(index=True)  # None: the TMS made no parcel for us
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
 class OptOut(Base):
     """Someone who said STOP. We never message them again."""
 

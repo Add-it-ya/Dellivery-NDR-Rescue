@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "parts.html" import parcel_link %}
+{% block title %}Dellivery{% endblock %}
+{# What the buttons for a quick answer send, in the language of the chat. #}
+{% set YES_NO = {"en": ["Yes", "No"], "hi": ["हाँ", "नहीं"], "hinglish": ["Haan", "Nahi"], "ta": ["ஆமாம்", "இல்லை"]} %}
+{% macro quick(text, label) %}
+<form method="post" action="/chat/{{ chat.id }}" data-chat><input type="hidden" name="text" value="{{ text }}"><button class="second">{{ label }}</button></form>
+{% endmacro %}
+{% block top %}
+<header class="talk-top">
+  <a href="/" aria-label="Back to the start page">‹</a>
+  <span class="face" aria-hidden="true">D</span>
+  <div><b>Dellivery</b><small data-typing="typing…" data-failed="Not sent. Please try again.">your {{ chat.ndr.brand }} parcel</small></div>
+  <a class="desk-link" href="{{ parcel_link(chat.account, chat.awb, chat.id) }}" target="_blank">Open as the desk</a>
+</header>
+{% endblock %}
+{% block wide %}talk{% endblock %}
+{% block content %}
+<div class="messages" data-live data-bottom>
+  <p class="tip">You play the customer of a test parcel. Write as you like, in English, Hindi, Hinglish or Tamil. Change your mind, ask for a refund, or write STOP.</p>
+  {% for message in messages %}
+  <div class="message {{ message.who }}">
+    {% if message.who == "desk" %}<b>A person from our team</b>{% endif %}
+    <p dir="auto">{{ message.text }}</p>
+    <small>{{ (message.at | clock)[-5:] }}</small>
+  </div>
+  {% endfor %}
+  {% if state.stopped %}<p class="tip">You said STOP, so nobody writes to you here any more. <a href="/">Start a new chat</a></p>
+  {% elif chat.status == "desk" %}<p class="tip">The agent stopped here, and this chat waits for a person. You can be that person: press “Open as the desk”.</p>{% endif %}
+</div>
+<div class="quick" data-live>
+  {% if chat.status == "open" %}
+  {% if state.choices %}{% for choice in state.choices %}{{ quick(loop.index, loop.index) }}{% endfor %}
+  {% elif state.asked in ("confirm", "confirm_return", "deliver_or_return", "payment") %}{% for word in YES_NO[chat.lang] %}{{ quick(word, word) }}{% endfor %}{% endif %}
+  {{ quick("", "Say nothing for 1 hour") }}
+  {% endif %}
+</div>
+<div data-problem>{% if problem %}<p class="note bad" role="alert">Not sent. These are too many messages for this test page. Please try again in some minutes.</p>{% endif %}</div>
+<form method="post" action="/chat/{{ chat.id }}" class="compose" data-chat>
+  <textarea name="text" rows="1" maxlength="1000" required placeholder="Message" enterkeyhint="send" autocomplete="off" aria-label="Your message"></textarea>
+  <button aria-label="Send">➤</button>
+</form>
+{% endblock %}

@@ -1,10 +1,39 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="card narrow">
+<section class="hello">
   <h1>Failed deliveries, rescued in a chat</h1>
-  <p>When a delivery fails, our agent writes to the customer in English, Hindi, Hinglish or Tamil, agrees on a fix, and saves it in Dellivery's transport system. The desk sees every chat and can take over.</p>
-  <p><a class="button" href="/console">Open the desk console</a></p>
-  <p class="soft">The console asks for a login. The demo login is on the login page.
-    <a href="https://github.com/Add-it-ya/Dellivery-NDR-Rescue">Code and README</a></p>
+  <p>When a delivery fails, our agent writes to the customer in English, Hindi, Hinglish or Tamil, agrees on a fix, and saves it in Dellivery's transport system.</p>
+</section>
+<section class="card start">
+  <h2>1. Play a customer</h2>
+  <p>Your parcel did not arrive. Pick what went wrong, and our agent writes to you.</p>
+  {% if problem %}<p class="note bad" role="alert">No new chat right now. Many people are trying this, or the test system is slow. Please try again in some minutes.</p>{% endif %}
+  <form method="post" action="/" class="stack">
+    <label>Why did the delivery fail?
+      <select name="reason">
+        <option value="CUSTOMER_NOT_REACHABLE">Nobody could reach me</option>
+        <option value="FUTURE_DELIVERY_REQUESTED">I asked for a later day</option>
+        <option value="ADDRESS_ISSUE">The address was wrong</option>
+        <option value="CUSTOMER_REFUSED">I did not take the parcel</option>
+        <option value="COD_NOT_READY">I had no cash</option>
+      </select>
+    </label>
+    <label>The first message is in
+      <select name="lang">
+        <option value="en">English</option>
+        <option value="hi">Hindi, हिन्दी</option>
+        <option value="hinglish">Hinglish</option>
+        <option value="ta">Tamil, தமிழ்</option>
+      </select>
+    </label>
+    <button class="large" data-busy="Your parcel is on its way…">Start the chat</button>
+  </form>
+  <p class="soft">No login. It makes a test parcel, and nothing real is delivered.</p>
+</section>
+<section class="card start">
+  <h2>2. Then be the desk</h2>
+  <p>Every chat is also in the desk console. There you can take over from the agent and write yourself.</p>
+  <p><a class="button second" href="/console">Open the desk console</a></p>
+  <p class="soft">The demo login is on the login page. <a href="https://github.com/Add-it-ya/Dellivery-NDR-Rescue">Code and README</a></p>
 </section>
 {% endblock %}

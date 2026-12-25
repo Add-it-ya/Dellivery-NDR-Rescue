@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import median
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, exists, select
 
 from app.db import Session
-from app.models import Conversation, Message, Ndr, TmsWrite
+from app.models import Conversation, Message, Ndr, SiteChat, TmsWrite
 
 IN_TIME = 30 * 60  # seconds. The client wants the first message within 30 minutes
 OUTCOMES = {"reattempt": "rescued", "address": "rescued", "payment-mode": "rescued", "rto": "returned"}
@@ -31,11 +31,19 @@ class Case:
     resolved_at: datetime | None = None  # when the TMS accepted the first of them
 
 
+def came_from(source: str) -> ColumnElement[bool]:
+    """The condition for "tms" (our own list), "test" (the test endpoints) or "site" (visitors of our page)."""
+    by_visitor = exists().where(SiteChat.conversation_id == Conversation.id)
+    if source == "site":
+        return by_visitor
+    return Ndr.id.is_(None) if source == "test" else and_(Ndr.id.is_not(None), ~by_visitor)
+
+
 def cases(source: str = "") -> list[Case]:
-    """`source` is "tms" for our own list, "test" for chats from the test endpoints, or "" for all."""
+    """`source` is one of the words in came_from, or "" for all."""
     chats = select(Conversation, Ndr.id).outerjoin(Ndr, Ndr.conversation_id == Conversation.id)
     if source:
-        chats = chats.where(Ndr.id.is_(None) if source == "test" else Ndr.id.is_not(None))
+        chats = chats.where(came_from(source))
     accepted = select(TmsWrite).where(TmsWrite.status == "done", TmsWrite.action.in_(OUTCOMES)).order_by(TmsWrite.id)
     with Session() as session:
         rows = session.scalars(chats.order_by(Conversation.created_at)).all()

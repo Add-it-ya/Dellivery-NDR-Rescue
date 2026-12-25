@@ -1,7 +1,7 @@
 """The login of the console: one demo user, and a cookie that only we can make."""
 
 import secrets
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -35,27 +35,31 @@ def logged_in(request: Request) -> None:
     except InvalidToken:  # no cookie, an old one, or one that we did not make
         user = None
     if user != settings.console_user:
-        raise HTTPException(303, headers={"Location": "/login"})
+        wanted = "/console"
+        if request.method == "GET":  # after the login they get the page they wanted
+            wanted = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        raise HTTPException(303, headers={"Location": f"/login?then={quote(wanted, safe='/')}"})
 
 
 router = APIRouter(dependencies=[Depends(from_our_site)], include_in_schema=False)
 
 
 @router.get("/login")
-def login_page(request: Request, wrong: bool = False) -> Response:
+def login_page(request: Request, wrong: bool = False, then: str = "/console") -> Response:
     is_demo = settings.console_password.get_secret_value() == DEMO_PASSWORD
     demo = {"user": settings.console_user, "password": DEMO_PASSWORD} if is_demo else None
-    return page(request, "login.html", status_code=401 if wrong else 200, wrong=wrong, demo=demo)
+    return page(request, "login.html", status_code=401 if wrong else 200, wrong=wrong, demo=demo, then=then)
 
 
 @router.post("/login")
-def login(request: Request, user: str = Form(""), password: str = Form("")) -> Response:
+def login(request: Request, user: str = Form(""), password: str = Form(""), then: str = Form("/console")) -> Response:
     # compare_digest takes the same time for every wrong password, so the time says nothing about the right one.
     right_user = secrets.compare_digest(user.encode(), settings.console_user.encode())
     right_password = secrets.compare_digest(password.encode(), settings.console_password.get_secret_value().encode())
     if not (right_user and right_password):
-        return login_page(request, wrong=True)
-    answer = RedirectResponse("/console", 303)
+        return login_page(request, wrong=True, then=then)
+    # Only to our own console. Otherwise a link to our login could lead to a copy of it on another site.
+    answer = RedirectResponse(then if then.startswith("/console") else "/console", 303)
     answer.set_cookie(
         "console",
         _cookies.encrypt(user.encode()).decode(),

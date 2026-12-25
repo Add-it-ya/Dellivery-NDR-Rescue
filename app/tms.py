@@ -99,8 +99,8 @@ class TmsClient:
         params = {"status": status, "page": page, "per_page": PAGE_SIZE}
         return self._call("GET", "/v1/ndr", params=params, background=True, give_up_after=10)[0]
 
-    def get_ndr(self, awb: str) -> dict | None:
-        rows = self._call("GET", "/v1/ndr", params={"awb": awb})[0]["data"]
+    def get_ndr(self, awb: str, give_up_after: float = PATIENCE) -> dict | None:
+        rows = self._call("GET", "/v1/ndr", params={"awb": awb}, give_up_after=give_up_after)[0]["data"]
         return rows[0] if rows else None
 
     def get_shipment(self, awb: str) -> dict:
@@ -116,10 +116,10 @@ class TmsClient:
         path = f"/v1/shipments/{quote(awb, safe='')}/{action}"
         return self._call("POST", path, body=payload, key=key, give_up_after=give_up_after)
 
-    def make_test_parcel(self, reason_code: str, language: str) -> str:
+    def make_test_parcel(self, reason_code: str, language: str, give_up_after: float = PATIENCE) -> str:
         """Only the sandbox can do this. Returns the number of a new failed delivery."""
         body = {"reason_code": reason_code, "language": language, "customer_name": "Test Person"}
-        return self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex)[0]["awb"]
+        return self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex, give_up_after=give_up_after)[0]["awb"]
 
     # The one place that sends anything
 

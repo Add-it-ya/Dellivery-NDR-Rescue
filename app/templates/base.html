@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="robots" content="noindex">
   <title>{% block title %}NDR Rescue{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css?{{ started }}">
@@ -11,6 +11,7 @@
 </head>
 <body>
 {% macro nav(address, name) %}<a href="{{ address }}"{% if tab == name %} aria-current="page"{% endif %}>{{ name }}</a>{% endmacro %}
+{% block top %}
 <header class="top">
   <a class="logo" href="/">NDR Rescue</a>
   {% if tab %}
@@ -23,6 +24,7 @@
   <form method="post" action="/logout"><button class="quiet">Log out</button></form>
   {% endif %}
 </header>
+{% endblock %}
 <main class="{% block wide %}{% endblock %}">
 {% block content %}{% endblock %}
 </main>

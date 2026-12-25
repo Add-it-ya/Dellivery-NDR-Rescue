@@ -8,9 +8,11 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 
 **Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
 
-1. Open the console and log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the TMS sandbox.
-2. Start a chat through the [test endpoints](#test-endpoints). It appears at the top of the list with the mark "Test chat". The search also finds it by its `conversation_id`.
-3. Open it, press "Take over", write a message, book or correct a delivery, and give the chat back to the agent.
+1. **Play a customer.** Press "Start the chat" on the first page. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
+2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. Log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
+3. Press "Take over" and write a message. It appears on the customer's page by itself. Book or correct a delivery, and give the chat back to the agent.
+
+Chats from the [test endpoints](#test-endpoints) are in the console too, with the mark "Test chat". The search finds them by their `conversation_id`.
 
 ## Status
 
@@ -98,6 +100,15 @@ If we do not understand a message, we ask again, the second time with numbered c
 
 **Personal data.** A word goes to the AI only if it is on our lists of harmless words. Everything else becomes a placeholder: "Flat 302, SBI ATM ke paas, 400021" is sent as `[ADDRESS1], [LANDMARK1] ke paas, [PINCODE1]`. Our code puts the real text back afterwards. Every AI call is stored exactly as it was sent, so it can be checked. We do not claim that the AI services keep nothing. That is why the masking happens on our side.
 
+## The customer page
+
+A visitor picks what went wrong and a language. The app makes a sandbox parcel and opens the chat about it. The page asks the server every 2 seconds, so messages from the desk and late answers appear by themselves.
+
+- **One chat for each parcel.** The polling finds the new parcel too. Both save it the same way, and the database lets only the first one through. The page then uses the chat that is there.
+- **No login, so little to see.** The random id in the address is the only protection. The page shows no phone number and no old address, and only chats that started here can be opened here.
+- **Silence.** The button "Say nothing for 1 hour" shows the one reminder without waiting.
+- **Limits.** They are for new chats, messages and questions to the AI, and they count for one visitor and for the whole site. When the AI of the day is used up, the word lists read alone. A visitor is known by a hash of the internet address. At most 10 requests of this page run at once. The test endpoints and a STOP never meet a limit. The numbers stand at the top of [app/customer.py](app/customer.py).
+
 ## How new failed deliveries come in
 
 The app asks the TMS once a minute. The webhook drops events, so it only makes the app ask sooner. Its content is not read, because anyone could send one.
@@ -111,7 +122,7 @@ The app asks the TMS once a minute. The webhook drops events, so it only makes t
 
 | Page | What it shows |
 |---|---|
-| Chats | Every failed delivery and every test chat, newest first, with filters and a search in the messages. It updates itself every 5 seconds |
+| Chats | Every failed delivery, every chat of a site visitor and every test chat, newest first, with filters and a search in the messages. It updates itself every 5 seconds |
 | A parcel | The chat, the booking, each change with its key and number of tries, and the timeline |
 | Metrics | Contacted, resolved, rescued and time to resolve, also by reason, language and brand |
 | AI log | What the customer wrote beside what the AI was sent, so the masking can be checked |
@@ -179,6 +190,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/intake.py` | Finds new failed deliveries in the TMS and opens a chat for each |
 | `app/timeline.py` | Everything that happened to one parcel, as one list |
 | `app/login.py` | The login of the console, and the check against forms from other sites |
+| `app/customer.py` | The start page, the chat page for a visitor who plays a customer, and the limits against misuse |
 | `app/console.py`, `app/metrics.py` | The pages of the console, and its numbers |
 | `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, and a small script for live updates |
 | `app/rules.py` | Reads easy messages with word lists |
@@ -207,5 +219,6 @@ I used Claude Code to build this.
 | 24 and 25 Dec | Wrote the conversation agent, its texts in four languages and its tests. Wrote the 140 harder chats, ran all evals, and found and fixed the mistakes | Decided that the AI only fills in a form, how addresses are hidden, when a person takes over, and which AI models are used |
 | 25 Dec | Wrote the polling, the webhook, the timeline and the takeover, with their tests, and tried the polling on the TMS sandbox | Approved it before it was published |
 | 25 Dec | Wrote the console: login, list, takeover, corrections, metrics, AI log, with its tests, and tried it with sandbox parcels | Approved it before it was published |
+| 25 Dec | Wrote the customer page and its limits, with the tests, and tried it with sandbox parcels | Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

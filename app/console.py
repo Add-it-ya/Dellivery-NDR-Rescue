@@ -16,7 +16,7 @@ from app.chat import delivery_times, desk_books, desk_says, hand_back, now_ist, 
 from app.db import Session
 from app.intake import contact
 from app.login import from_our_site, logged_in
-from app.models import AiRequest, Conversation, Message, Ndr, OptOut, TmsWrite
+from app.models import AiRequest, Conversation, Message, Ndr, OptOut, SiteChat, TmsWrite
 from app.pages import page
 from app.reader import INSTRUCTIONS
 from app.state import State
@@ -48,7 +48,7 @@ def _conditions(brand: str, reason: str, lang: str, source: str, q: str) -> list
     if lang:
         found.append(Conversation.lang == lang)
     if source:
-        found.append(Ndr.id.is_(None) if source == "test" else Ndr.id.is_not(None))
+        found.append(metrics.came_from(source))
     if q:  # a parcel number, the id of a chat, or a word that somebody wrote
         said = select(Message.conversation_id).where(Message.text.icontains(q, autoescape=True))
         found.append(or_(_fact("awb").icontains(q, autoescape=True), Conversation.id == q, Conversation.id.in_(said)))
@@ -75,6 +75,7 @@ def chats(
         ids = [chat.id for chat, _ in found if chat]
         last = select(func.max(Message.id)).where(Message.conversation_id.in_(ids)).group_by(Message.conversation_id)
         last = {line.conversation_id: line for line in session.scalars(select(Message).where(Message.id.in_(last)))}
+        by_visitor = set(session.scalars(select(SiteChat.conversation_id).where(SiteChat.conversation_id.in_(ids))))
         brands = session.scalars(select(Ndr.ndr["brand"].as_string()).distinct()).all()
 
     filters = {"status": status, "brand": brand, "reason": reason, "lang": lang, "source": source, "q": q}
@@ -85,7 +86,7 @@ def chats(
 
     total = counts.get(status, 0) if status else sum(counts.values())
     facts = {"counts": counts, "rows": found, "last": last, "brands": [(name, name) for name in sorted(brands)]}
-    facts |= {"link_to": link_to, "p": p, "pages": _pages(total)}
+    facts |= {"by_visitor": by_visitor, "link_to": link_to, "p": p, "pages": _pages(total)}
     return page(request, "chats.html", **facts, **filters)
 
 
@@ -112,10 +113,11 @@ def parcel(request: Request, account: str, awb: str, chat: str = "", note: str =
         writes = session.scalars(writes.order_by(TmsWrite.id.desc())).all()
         stopped = session.get(OptOut, (account, person_of(ndr))) is not None
         in_our_list = session.scalar(select(Ndr.id).where(Ndr.conversation_id == chat_id)) is not None
+        by_visitor = session.scalar(select(SiteChat.id).where(SiteChat.conversation_id == chat_id)) is not None
     facts = {"account": account, "ndr": ndr, "row": row, "chat": shown, "chats": its_chats, "messages": messages}
     facts |= {"writes": writes, "lines": timeline_of(account, awb), "times": delivery_times(now_ist()), "note": note}
     facts |= {
-        "is_test": shown is not None and not in_our_list,
+        "tag": "Site visitor" if by_visitor else "Test chat" if shown and not in_our_list else "",
         "state": State.model_validate(shown.state if shown else {}),
     }
     return page(request, "parcel.html", **facts, status="stopped" if stopped else shown.status if shown else "none")

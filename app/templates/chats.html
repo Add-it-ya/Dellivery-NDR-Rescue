@@ -37,7 +37,7 @@
   {% set line = last.get(chat.id) if chat %}
   <a class="row" href="{{ parcel_link(chat.account if chat else 'own', ndr.awb, chat.id if chat) }}">
     <span class="state">{{ status_chip(chat.status if chat else "none") }}</span>
-    <span class="who"><b>{{ ndr.awb }}</b>{% if not row %} <span class="tag">Test chat</span>{% endif %}<br>
+    <span class="who"><b>{{ ndr.awb }}</b>{% if chat and chat.id in by_visitor %} <span class="tag">Site visitor</span>{% elif not row %} <span class="tag">Test chat</span>{% endif %}<br>
       <span class="soft">{{ ndr.brand }} · {{ REASONS.get(ndr.reason_code, ndr.reason_code) }}{% if chat %} · {{ LANGUAGES[chat.lang] }}{% endif %}</span></span>
     <span class="last">{% if line %}<b>{{ line.who | capitalize }}:</b> {{ line.text }}{% else %}<span class="soft">Nobody was messaged</span>{% endif %}</span>
     <span class="when">{% if chat %}{{ chat.last_message_at | ago }}<br>{% endif %}<span class="soft">failed {{ ndr.attempted_at | ago }}</span></span>
