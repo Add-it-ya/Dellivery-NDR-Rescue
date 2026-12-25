@@ -11,10 +11,11 @@ from datetime import date, datetime
 
 from app.dates import allowed_days, open_slots, plan_delivery
 from app.form import Address, Asked, Day, Form
+from app.masking import has_landmark
 from app.questions import ask, ask_with_numbers, next_question, saved_so_far, summary
 from app.state import Say, State, Step, Wish, Write
 
-MAX_MISSES = 3  # the third time we get nowhere, a person takes over
+MAX_MISSES = 3  # the third time we get nowhere, or get a pincode we cannot use, a person takes over
 
 # The first 3 digits of a pincode name the area. These are the client's ten cities.
 CITIES = {
@@ -88,6 +89,10 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
         return _to_team(state, "to_team")  # the TMS cannot switch back to cash
 
     say = _info(state, form) + notes
+    if state.bad_pincodes > before.bad_pincodes and state.bad_pincodes >= MAX_MISSES:
+        return Step(state, say + _to_team(state, "to_team").say)
+    if before.asked == "pincode" and before.not_served and form.answer == "no" and not changed:
+        return _to_team(state, "to_team")  # there is no other address, so the agent cannot help
     if before.asked in ("confirm", "confirm_return") and not changed and "money_off" not in form.wants:
         if form.answer == "yes":
             return _save(state, now)
@@ -138,6 +143,9 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
     if len(results) == 1 and errors in (["NOT_SERVICEABLE"], ["BAD_PINCODE"]):
         note = ("not_served", {"pincode": wish.address.pincode})
         wish.address.pincode, state.wish = None, wish
+        state.not_served, state.bad_pincodes = True, state.bad_pincodes + 1
+        if state.bad_pincodes >= MAX_MISSES:
+            return Step(state, [note] + _to_team(state, "to_team").say)
         return Step(state, [note] + ask(state, "pincode", now))
     if errors:
         return _to_team(state, "to_team")
@@ -234,8 +242,12 @@ def _take_wishes(state: State, form: Form, ndr: dict, now: datetime, served: boo
         if _is_only_a_house(wish.address) and "line1" in parts and not digits_of(parts["line1"]):
             parts["line1"] = f"{wish.address.line1}, {parts['line1']}"  # "flat 803", and then the street
         wish.address = (wish.address or Address()).model_copy(update=parts)
+        if has_landmark(wish.address.line1 or ""):  # "durga mandir ratu road", without a word like "near"
+            state.landmark_asked = True
         if pincode:
             notes += _take_pincode(wish.address, pincode, ndr["address"], served)
+            state.not_served = served is False
+            state.bad_pincodes += wish.address.pincode is None
 
     if "pay_online" in form.wants and state.paid_online:
         notes.append(("link_comes", {}))

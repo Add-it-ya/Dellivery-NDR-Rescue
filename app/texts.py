@@ -107,6 +107,12 @@ TEXTS: dict[str, dict[Language, str]] = {
         "hinglish": "Please 6-digit pincode bhejiye.",
         "ta": "தயவுசெய்து 6 இலக்க பின்கோடை அனுப்புங்கள்.",
     },
+    "ask_other_pincode": {
+        "en": "If the pincode is wrong, please send the right one. We can also bring the parcel to another address, then send us that address with its pincode. If you have none, reply NO, and our team will help you.",
+        "hi": "अगर पिनकोड गलत है, तो सही पिनकोड भेजें। हम पार्सल किसी दूसरे पते पर भी ला सकते हैं, तब वह पता और उसका पिनकोड भेजें। अगर कोई दूसरा पता नहीं है, तो “नहीं” लिखें, हमारी टीम आपकी मदद करेगी।",
+        "hinglish": "Agar pincode galat hai, toh sahi pincode bhejiye. Hum parcel kisi doosre address par bhi la sakte hain, tab woh address aur uska pincode bhejiye. Agar doosra address nahi hai, toh “Nahi” likhiye, humari team aapki madad karegi.",
+        "ta": "பின்கோடு தவறாக இருந்தால், சரியானதை அனுப்புங்கள். வேறு முகவரிக்கும் பார்சலைக் கொண்டு வர முடியும், அப்படியென்றால் அந்த முகவரியையும் அதன் பின்கோடையும் அனுப்புங்கள். வேறு முகவரி இல்லையென்றால் “இல்லை” என்று அனுப்புங்கள், எங்கள் குழு உதவும்.",
+    },
     "ask_city": {
         "en": "Which city is the pincode {pincode} in?",
         "hi": "पिनकोड {pincode} किस शहर का है?",

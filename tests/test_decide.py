@@ -191,9 +191,46 @@ def test_a_short_pincode_is_asked_again_and_the_rest_is_kept():
 
 def test_a_pincode_we_do_not_serve_is_never_saved():
     talk = Talk("ADDRESS_ISSUE")
-    assert talk.hears(address=NEW_HOME, served=False) == ["not_served", "ask_pincode"]
+    assert talk.hears(address=NEW_HOME, served=False) == ["not_served", "ask_other_pincode"]
     talk.hears(answer="yes")
     assert talk.saved == []
+
+
+@pytest.mark.parametrize("pincode, served, note", [("834005", False, "not_served"), ("83400", None, "bad_pincode")])
+def test_the_third_pincode_we_cannot_use_brings_a_person(pincode, served, note):
+    talk = Talk()
+    street = Address(line1="Durga Mandir, Ratu Road", pincode=pincode)
+    assert talk.hears(address=street, days=TOMORROW, slot="evening", served=served)[0] == note
+    # A new day in between is progress, but it must not start the count again.
+    assert talk.hears(address=Address(pincode=pincode), slot="morning", served=served)[0] == note
+    assert talk.hears(address=Address(pincode=pincode), served=served) == [note, "to_team"]
+    assert (talk.state.status, talk.saved) == ("desk", [])
+    # The customer finds a good one after all. Then the agent goes on, and nothing is lost.
+    assert talk.hears(address=Address(pincode="400021"))[0] == "please_check"
+    talk.hears(answer="yes")
+    assert [action for action, _ in talk.saved] == ["address", "reattempt"]
+
+
+def test_no_other_address_brings_a_person_at_once():
+    talk = Talk("ADDRESS_ISSUE")
+    talk.hears(address=NEW_HOME, served=False)
+    assert (talk.hears(answer="no"), talk.state.status) == (["to_team"], "desk")
+    talk = Talk("ADDRESS_ISSUE", "Pincode mismatch")  # here we did not refuse anything yet
+    assert "to_team" not in talk.hears(answer="no")
+
+
+def test_after_a_good_pincode_we_ask_the_usual_question_again():
+    talk = Talk("ADDRESS_ISSUE")
+    talk.hears(address=NEW_HOME, served=False)
+    assert talk.hears(address=Address(pincode="40002")) == ["bad_pincode", "ask_pincode"]
+
+
+def test_a_landmark_inside_the_street_is_not_asked_again():
+    talk = Talk()
+    talk.hears(address=Address(line1="durga mandir ratu road side"), days=TOMORROW, slot="evening")
+    assert talk.said == ["ask_pincode"]
+    assert talk.hears(address=Address(pincode="400021"))[0] == "please_check"
+    assert talk.facts["line_address"]["address"] == "durga mandir ratu road side, Mumbai, 400021"
 
 
 def test_a_landmark_is_asked_only_once():
@@ -442,8 +479,11 @@ def test_one_reminder_with_the_open_question_and_then_the_desk():
 def test_if_the_tms_refuses_the_pincode_we_ask_again():
     talk = Talk("ADDRESS_ISSUE", errors={"address": "NOT_SERVICEABLE"})
     talk.hears(address=NEW_HOME, served=None)  # the pincode check got no answer
-    assert talk.hears(answer="yes") == ["not_served", "ask_pincode"]
+    assert talk.hears(answer="yes") == ["not_served", "ask_other_pincode"]
     assert talk.state.wish.address.line1 == NEW_HOME.line1
+    for last in ("ask_other_pincode", "to_team"):  # the TMS refuses again, and the third time a person takes over
+        talk.hears(address=Address(pincode="400022"), served=None)
+        assert talk.hears(answer="yes") == ["not_served", last]
 
 
 def test_we_never_say_done_when_the_tms_refused():

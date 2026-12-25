@@ -34,6 +34,8 @@ class State(BaseModel):
     landmark_asked: bool = False
     reminded: bool = False
     misses: int = 0  # how many times in a row we got nowhere
+    bad_pincodes: int = 0  # how many pincodes in this chat were too short, or in a place we do not serve
+    not_served: bool = False  # the last one was in a place we do not serve
     wish: Wish = Wish()  # not confirmed yet
     saving: Wish | None = None  # confirmed, and on its way to the TMS
 

@@ -8,7 +8,7 @@ import pytest
 
 from app import rules
 from app.dates import WORDS
-from app.masking import detect_language, mask, restore
+from app.masking import detect_language, has_landmark, mask, restore
 
 PILOT = Path(__file__).parent.parent / "pilot-pack"
 
@@ -115,6 +115,25 @@ def test_hindi_and_tamil_digits_become_ours():
 
 def test_typing_mistakes_are_corrected():
     assert mask("come in the evning").text == "come in the evening"
+
+
+def test_a_misspelled_month_does_not_get_into_the_address():
+    masked = mask("28 decemeber durga mandir ratu road side aajayiega shaam me")
+    assert masked.text == "28 december [ADDRESS1] side aajayiega shaam me"
+    assert masked.hidden == {"[ADDRESS1]": "durga mandir ratu road"}
+    assert mask("12 Novelty Road").hidden == {"[ADDRESS1]": "12 Novelty Road"}  # a street, not November
+
+
+@pytest.mark.parametrize(
+    "street, there",
+    [
+        ("durga mandir ratu road side", True), ("House 4, St Mary School, Civil Lines", True), ("शिव मंदिर, गांधी रोड", True),
+        ("12 anna theru murugan kovil", True), ("14 Old Temple Street", False), ("House 12, Temple View", False), ("Rosewood, Temple View", False),
+        ("hanuman mandir marg", False), ("Flat 302, Shanti Apartments", False), ("House 12 school lane", False), ("", False),
+    ],
+)  # fmt: skip
+def test_a_landmark_without_a_word_like_near(street, there):
+    assert has_landmark(street) == there
 
 
 def test_the_real_text_comes_back():

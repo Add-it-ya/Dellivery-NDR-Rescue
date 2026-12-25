@@ -42,6 +42,8 @@ def ask(state: State, question: Asked, now: datetime) -> list[Say]:
         case "address":
             only_street_missing = wish.address is not None and wish.address.pincode
             return [("ask_house" if only_street_missing else "ask_address", {})]
+        case "pincode" if state.not_served:
+            return [("ask_other_pincode", {})]
         case "pincode":
             also_landmark = not wish.address.landmark and not state.landmark_asked
             state.landmark_asked = True

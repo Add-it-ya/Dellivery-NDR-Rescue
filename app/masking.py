@@ -70,6 +70,13 @@ PATTERNS = [
     ("PINCODE", r"(?<!\d)(?:\d{3}[ -]?\d{3}|\d(?: \d){5}|\d{5}|\d{7})(?!\d)"),
     ("PINCODE", r"(?<=pin )\d{3,8}|(?<=pincode )\d{3,8}|(?<=पिनकोड )\d{3,8}|(?<=பின்கோடு )\d{3,8}"),
 ]
+# "28 decemeber": the month next to a number, with a typing mistake. The short names are too close to other words.
+MONTHS = ["january", "february", "september", "october", "november", "december"]
+DAY_AND_WORD = re.compile(r"(\b\d\d?(?:st|nd|rd|th)? )([a-z]{6,})", re.IGNORECASE)
+# A place with a name, as in "durga mandir", is a landmark. "Temple Street" and "House 12, Temple View" are not.
+LANDMARKS = set(
+    "mandir temple masjid mosque church gurudwara dargah school college hospital मंदिर मस्जिद चर्च गुरुद्वारा स्कूल कॉलेज अस्पताल kovil koil palli".split()
+)
 # The AI needs these numbers: dates, clock times, amounts, and how many days or times.
 MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 USEFUL_NUMBERS = re.compile(
@@ -105,7 +112,7 @@ class Word:
 
 
 def mask(text: str) -> Masked:
-    text = text.translate(NATIVE_DIGITS)
+    text = DAY_AND_WORD.sub(_with_the_right_month, text.translate(NATIVE_DIGITS))
     hidden, count = {}, Counter()
 
     def hide(kind: str, original: str) -> str:
@@ -128,6 +135,21 @@ def mask(text: str) -> Masked:
         shown += [text[copied_until:start], " ".join(correct) if all(correct) else hide(kind, text[start:end])]
         copied_until = end
     return Masked("".join(shown) + text[copied_until:], hidden)
+
+
+def _with_the_right_month(found: re.Match) -> str:
+    close = get_close_matches(found[2].lower(), MONTHS, n=1, cutoff=0.85)
+    return found[1] + (close[0] if close else found[2])
+
+
+def has_landmark(street: str) -> bool:
+    """Is a landmark in it, although the customer did not write "near"?"""
+    words = [(found.group().lower(), found.end()) for found in WORD.finditer(street)]
+    for (before, end), (name, name_end), (after, _) in zip(words, words[1:], words[2:] + [("", 0)]):
+        named = before not in PLACES and not any(char.isdigit() for char in before) and "," not in street[end:name_end]
+        if name in LANDMARKS and named and after not in STREETS:
+            return True
+    return False
 
 
 def restore(text: str, hidden: dict[str, str]) -> str:

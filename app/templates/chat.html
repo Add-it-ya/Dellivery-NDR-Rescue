@@ -25,6 +25,7 @@
     <small>{{ (message.at | clock)[-5:] }}</small>
   </div>
   {% endfor %}
+  {% if chat.status == "open" and state.asked in ("address", "pincode") %}<p class="tip">The test system delivers only in parts of ten cities, so your own pincode may be refused. These work: 400050 (Mumbai), 110051 (Delhi), 560038 (Bengaluru), 600020 (Chennai).</p>{% endif %}
   {% if state.stopped %}<p class="tip">You said STOP, so nobody writes to you here any more. <a href="/">Start a new chat</a></p>
   {% elif chat.status == "desk" %}<p class="tip">The agent stopped here, and this chat waits for a person. You can be that person: press “Open as the desk”.</p>{% endif %}
 </div>

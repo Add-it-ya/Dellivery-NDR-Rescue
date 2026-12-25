@@ -220,5 +220,6 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the polling, the webhook, the timeline and the takeover, with their tests, and tried the polling on the TMS sandbox | Approved it before it was published |
 | 25 Dec | Wrote the console: login, list, takeover, corrections, metrics, AI log, with its tests, and tried it with sandbox parcels | Approved it before it was published |
 | 25 Dec | Wrote the customer page and its limits, with the tests, and tried it with sandbox parcels | Approved it before it was published |
+| 25 Dec | Fixed an endless loop: the agent asked for a pincode again and again when we do not deliver there | Found it by playing a customer on the live site |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

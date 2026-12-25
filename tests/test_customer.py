@@ -1,9 +1,11 @@
 """The customer page: a stranger plays a customer without a login, and the limits protect the TMS and the AI money."""
 
+import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +19,7 @@ from tests.test_chat import begin, chat, tell, tms  # noqa: F401  (tms is a fixt
 from tests.test_console import click, desk, found, get, said, visitor  # noqa: F401  (desk is a fixture)
 
 pytestmark = pytest.mark.usefixtures("tms")
+EVENTS = Path(__file__).parent.parent / "pilot-pack" / "ndr_events.jsonl"
 
 
 @pytest.fixture
@@ -94,6 +97,17 @@ def test_the_buttons_for_a_quick_answer(many):
     write(stranger, talk, "asdf qwer")
     assert buttons(write(stranger, talk, "asdf qwer"))[:2] == ["1", "2"]
     assert "22 December" in write(stranger, talk, "1")
+
+
+def test_when_we_ask_for_an_address_the_page_names_pincodes_that_work(many):
+    stranger = visitor()
+    page = stranger.get(f"/chat/{start(stranger, 'ADDRESS_ISSUE')}").text
+    named = set(re.findall(r"\d{6}", page[page.index("These work:") :].split("</p>")[0]))
+    assert len(named) == 4 and named <= {
+        json.loads(line)["address"]["pincode"] for line in EVENTS.open(encoding="utf-8")
+    }
+    talk = start(stranger, "CUSTOMER_NOT_REACHABLE")
+    assert "These work:" not in stranger.get(f"/chat/{talk}").text  # here we ask for a day
 
 
 def test_every_yes_and_no_button_is_understood_without_ai():
