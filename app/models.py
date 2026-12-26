@@ -20,9 +20,9 @@ class TmsWrite(Base):
     payload: Mapped[dict] = mapped_column(JSON)  # what we send, for example the date and slot
     key: Mapped[str] = mapped_column(unique=True)  # the Idempotency-Key, the same on every try
 
-    status: Mapped[str] = mapped_column(default="pending")  # pending, done, rejected or gave_up
+    status: Mapped[str] = mapped_column(default="pending")  # pending, done, rejected or gave_up (its time was over)
     tries: Mapped[int] = mapped_column(default=0)  # calls made so far
-    rounds: Mapped[int] = mapped_column(default=0)  # times we stopped trying and waited
+    rounds: Mapped[int] = mapped_column(default=0)  # times we stopped trying and waited. The waits get longer
     error: Mapped[str | None]  # why it was rejected, or why the last round failed
     next_try_at: Mapped[datetime] = mapped_column(UtcDateTime)  # the worker leaves it alone until then
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

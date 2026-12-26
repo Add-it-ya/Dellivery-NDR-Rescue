@@ -14,7 +14,7 @@ def timeline_of(account: str, awb: str) -> list[dict]:
     failed    the failed delivery, as the TMS sent it
     message   who said what in which chat, and what we understood
     write     a change we want in the TMS, with its key. Saved before the first try
-    tms_...   what the TMS answered: done, rejected, waiting (no answer yet) or gave_up
+    tms_...   what the TMS answered: done, rejected, waiting (no answer yet) or gave_up (too late)
     chat_...  the chat got a new status, for example chat_desk
     """
     with Session() as session:

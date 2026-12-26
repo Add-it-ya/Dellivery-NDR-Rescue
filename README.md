@@ -87,7 +87,7 @@ They play a customer without a chat window, and work when `EVAL_ENABLED=true`.
 - The second call answers after the change is saved in the TMS. If the TMS is down for longer than about a minute, the answer says that we are still saving, and we keep trying.
 - An empty `text` means that the customer did not answer. The first time we send a reminder, the second time the desk takes over.
 - After a STOP, `messages` is an empty list.
-- Your TMS key is stored encrypted, never logged, and deleted after 7 days without use.
+- Your TMS key is stored encrypted, never logged, and deleted after 7 days without use. If the TMS has not answered one of your changes yet, we keep the key until it does.
 
 ## How the agent works
 
@@ -113,7 +113,7 @@ A visitor picks one of six customers. Each has a story, a language and suggested
 - **One chat for each parcel.** The polling finds the new parcel too. Both save it the same way, and the database lets only the first one through. The page then uses the chat that is there.
 - **No login, so little to see.** The random id in the address is the only protection. The page shows no phone number and no old address, and only chats that started here can be opened here.
 - **When the sandbox makes no new parcels.** On 26 December it answered every such request with an error. Then the visitor gets an older test parcel of ours that nobody has used: only the agent has written in its chat, and the TMS knows nothing about it but the failed delivery. The page says so. Two visitors never get the same one, and records of the client are never used. After two minutes the app tries the normal way again. See [app/spare.py](app/spare.py).
-- **When the TMS accepts no changes.** The visitor waits about 10 seconds and reads that the change is saved with us. We keep trying for about 30 minutes, and the answer appears in the chat. "Done" is never said before the TMS has accepted it.
+- **When the TMS accepts no changes.** The visitor waits about 10 seconds and reads that the change is saved with us. We keep trying with the same key, and the answer appears in the chat. After 30 minutes the desk gets the chat too. "Done" is never said before the TMS has accepted it.
 - **Silence.** The button "Say nothing for 1 hour" shows the one reminder without waiting.
 - **Limits.** They are for new chats, messages and questions to the AI, and they count for one visitor and for the whole site. When the AI of the day is used up, the word lists read alone. A visitor is known by a hash of the internet address. At most 10 requests of this page run at once. The test endpoints and a STOP never meet a limit. The numbers stand at the top of [app/customer.py](app/customer.py).
 
@@ -224,7 +224,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 - The cost is a calculation, not a real bill. Only the tokens and the number of messages are counted.
 - The texts in Tamil and the STOP answers in other Indian languages were not yet checked by native speakers.
 - STOP covers all parcels of a phone number. All test parcels of the sandbox share one number, so for them it covers only the parcel. Otherwise one test would silence all others.
-- If the TMS is down for more than about 30 minutes, a booking needs a person.
+- If the TMS is down until the time of a booking is over, the booking is not sent any more, and a person has to help.
 - If several hundred deliveries fail in the same minute, the last of them can wait up to 40 minutes for their chat.
 
 - The console has one shared login. It does not store which person took over a chat, and it does not slow down somebody who tries many passwords. That is fine for sandbox data, not for real customers.
@@ -278,6 +278,7 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
 | 26 Dec | Found that the sandbox makes no parcels and accepts no changes, and wrote the way around it. Wrote the six customers to play, with their tests, and played each one with the real AI | Had the idea of the six customers. Approved the fix before it was published |
 | 26 Dec | Wrote ARCHITECTURE.md from the code, followed the setup steps in a fresh copy, and shortened the discovery note to two pages | Approved it before it was published |
+| 26 Dec | Found that a change was given up after 30 minutes without an answer from the TMS, and that a new try could then book twice. Wrote the fix with its tests | Asked for the fix, and approved it before it was published |
 | 26 Dec | Found that the brief names a second sandbox and that our test endpoints refused its keys. Made one key there, wrote the fix with its tests, and tried it with real keys of both | Said yes to the key and to the fix, and approved it before it was published |
 | 26 Dec | Played the customer and a strict tester with 90 new chats, found 21 misses in the first 77, and fixed 20. The worst: "STOP" after a swear word was not an opt-out | Asked for these tests, and whether the agent says in whose name the parcel is. Approved it before it was published |
 

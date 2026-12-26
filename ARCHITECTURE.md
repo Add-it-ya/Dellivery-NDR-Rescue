@@ -81,7 +81,7 @@ The proof is in `tests/test_writes.py`: 100 bookings, 30% of the answers lost, e
 | What is down | What happens |
 |---|---|
 | **The TMS, for a short time** | The client tries again, with longer and longer waits. After about a minute (10 seconds on the customer page) the customer reads that the change is noted and we will confirm it here. The worker goes on, and the answer comes later |
-| **The TMS, for longer** | The worker tries for about 30 minutes. Then it gives up, and the desk takes over. **Weak point:** if the TMS had booked and only its answers were lost, a new booking by the desk gets a new key |
+| **The TMS, for longer** | The worker goes on with the same key until the TMS answers. After 30 minutes the desk gets the chat too. Only a booking ends without an answer, when its delivery time is over |
 | **An AI service** | We ask the other one. If both are down, word lists read the message alone. They understand less, but nothing is saved without a yes |
 | **Our program** | Changes and answers that wait are in the database. After a restart the worker goes on |
 | **Our database** | The app cannot work. `/healthz` fails, so the host can see it |

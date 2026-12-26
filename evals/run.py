@@ -26,7 +26,7 @@ from pathlib import Path
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/eval.db?timeout=60"
 os.environ["TMS_BASE_URL"], os.environ["TMS_API_KEY"] = "http://tms.test", "test-key"
 
-from app import accounts, chat
+from app import accounts, chat, writes
 from app.config import settings
 from app.dates import IST
 from app.db import Base, Session, engine
@@ -46,7 +46,7 @@ NOTHING = {
 }  # fmt: skip
 
 current = threading.local()  # every chat has its own "now"
-chat.now_ist = lambda: current.now
+chat.now_ist = writes.now_ist = lambda: current.now
 
 
 class SavedAnswers:

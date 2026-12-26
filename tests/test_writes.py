@@ -1,12 +1,13 @@
 """The write queue: one decision, one change in the TMS, whatever goes wrong."""
 
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select, update
 
 from app import writes
+from app.dates import IST
 from app.db import Session, utcnow
 from app.models import Event, TmsWrite
 from app.writes import queue_write, send_due, send_parcel
@@ -15,6 +16,17 @@ from tests.fake_tms import FakeTms
 FRIDAY = {"date": "2026-12-25", "slot": "evening"}
 SATURDAY = {"date": "2026-12-26", "slot": "morning"}
 SUNDAY = {"date": "2026-12-27", "slot": "morning"}
+
+
+@pytest.fixture(autouse=True)
+def clock_says(monkeypatch):
+    """It is Thursday noon. A test can call this to change the time."""
+
+    def set_time(day, hour):
+        monkeypatch.setattr(writes, "now_ist", lambda: datetime(2026, 12, day, hour, tzinfo=IST))
+
+    set_time(24, 12)
+    return set_time
 
 
 def decide(awb, payload, decision, action="reattempt", account="own"):
@@ -32,6 +44,14 @@ def worker_round(client):
     with Session.begin() as session:
         session.execute(update(TmsWrite).values(next_try_at=utcnow() - timedelta(seconds=1)))
     send_due(lambda account: client)
+
+
+def minutes_later(minutes):
+    """Time passes: move every write into the past."""
+    with Session.begin() as session:
+        for write in session.scalars(select(TmsWrite)):
+            write.created_at -= timedelta(minutes=minutes)
+            write.next_try_at -= timedelta(minutes=minutes)
 
 
 def book_100_parcels(tms):
@@ -194,16 +214,128 @@ def test_one_broken_parcel_does_not_stop_the_others():
     assert (saved("DLV1")[0].status, saved("DLV2")[0].status) == ("pending", "done")
 
 
-def test_gives_up_after_eight_rounds_so_the_desk_can_step_in():
+def long_outage(client):
+    """Half an hour of tries, and then some hours more."""
+    for wait in (0, 300):
+        minutes_later(wait)
+        for _ in range(8):
+            client.limiter.sleep(60)  # this only moves the clock of the fake TMS
+            worker_round(client)
+    client.limiter.sleep(60)
+
+
+def test_the_same_day_booked_again_after_a_long_outage_is_one_booking():
+    # Karan's warning. The TMS booked it, but its answer got lost, and then the TMS was down for hours.
+    tms = FakeTms(lose=1.0)
+    client, awb = tms.client(), tms.add_parcel("DLV1")
+    decide(awb, FRIDAY, "yes-1")
+    send_parcel(client, awb)
+    tms.lose, tms.down = 0, True
+    long_outage(client)
+    tms.down = False
+    decide(awb, FRIDAY, "desk-1")  # the desk books the same day by hand
+    send_parcel(client, awb)
+    assert tms.bookings(awb) == ["2026-12-25 evening"]
+    assert [(w.key, w.status) for w in saved(awb)] == [("DLV1:reattempt:yes-1", "done")]
+
+
+def test_a_stop_reaches_the_tms_however_long_it_was_down():
+    tms = FakeTms()
+    client, awb = tms.client(), tms.add_parcel("DLV1")
+    tms.down = True
+    decide(awb, {}, "msg-1", action="opt-out")
+    long_outage(client)
+    assert not tms.parcels[awb]["opted_out"]
+    tms.down = False
+    worker_round(client)
+    assert tms.parcels[awb]["opted_out"] and saved(awb)[0].status == "done"
+
+
+def test_a_booking_is_not_sent_any_more_when_its_time_is_over(clock_says):
     tms = FakeTms()
     client, awb = tms.client(), tms.add_parcel("DLV1")
     tms.down = True
     decide(awb, FRIDAY, "yes-1")
-    for _ in range(8):
-        worker_round(client)
-    assert saved(awb)[0].status == "gave_up"
+    decide(awb, {}, "msg-2", action="opt-out")
+    clock_says(25, 20)  # the evening ends at 9 PM
+    worker_round(client)
+    assert [w.status for w in saved(awb)] == ["pending", "pending"]
+    tms.down = False
+    clock_says(25, 21)
+    worker_round(client)
+    assert [(w.status, w.error) for w in saved(awb)] == [("gave_up", "TIME_IS_OVER"), ("done", None)]
+    assert tms.bookings(awb) == [] and tms.parcels[awb]["opted_out"]
+
+
+def test_a_long_outage_does_not_fill_the_timeline():
+    tms = FakeTms()
+    client, awb = tms.client(), tms.add_parcel("DLV1")
+    tms.down = True
+    decide(awb, FRIDAY, "yes-1")
+    long_outage(client)
+    tms.down = False
+    worker_round(client)
     with Session() as session:
-        assert session.scalars(select(Event.kind)).all() == ["tms_waiting"] * 7 + ["tms_gave_up"]
+        assert session.scalars(select(Event.kind)).all() == ["tms_waiting"] * 8 + ["tms_done"]
+
+
+def test_many_waiting_changes_cost_few_calls_and_go_out_together_afterwards():
+    tms, theirs = FakeTms(), FakeTms()
+    clients = {"own": tms.client(), "tester": theirs.client("tester")}
+    for number in range(20):
+        decide(tms.add_parcel(f"DLV{number}"), FRIDAY, "yes-1")
+    decide(theirs.add_parcel("DLV99"), FRIDAY, "yes-1", account="tester")
+    minutes_later(60)
+    tms.down = True
+    for _ in range(12):  # the worker comes back every 5 seconds, so this is one minute
+        send_due(clients.get)
+    assert clients["own"].counts["calls"] == 1 and clients["own"].counts["retries"] <= 4
+    assert saved("DLV99")[0].status == "done"  # the TMS works for this account
+
+    tms.down = False
+    minutes_later(6)
+    send_due(clients.get)
+    assert all(len(tms.bookings(f"DLV{number}")) == 1 for number in range(20))
+
+
+def test_only_the_silent_account_rests_and_a_longer_wait_stays_as_it_is():
+    tms = FakeTms()
+    client = tms.client()
+    tms.down = True
+    decide(tms.add_parcel("DLV1"), FRIDAY, "yes-1")
+    minutes_later(2)
+    decide(tms.add_parcel("DLV2"), FRIDAY, "yes-1")
+    decide("DLV3", FRIDAY, "yes-1", account="tester")
+    soon, later = utcnow() + timedelta(seconds=20), utcnow() + timedelta(minutes=5)
+    with Session.begin() as session:
+        for awb, when in (("DLV2", later), ("DLV3", soon)):
+            session.execute(update(TmsWrite).where(TmsWrite.awb == awb).values(next_try_at=when))
+    send_due(lambda account: client)
+    assert (saved("DLV2")[0].next_try_at, saved("DLV3")[0].next_try_at) == (later, soon)
+
+
+def test_one_parcel_that_always_fails_does_not_hold_up_the_others():
+    tms = FakeTms()
+    client = tms.client()
+    tms.stuck_date = FRIDAY["date"]
+    decide(tms.add_parcel("DLV1"), FRIDAY, "yes-1")
+    decide(tms.add_parcel("DLV2"), SATURDAY, "yes-1")
+    for _ in range(3):
+        minutes_later(1.1)
+        send_due(lambda account: client)
+    assert (saved("DLV1")[0].status, saved("DLV2")[0].status) == ("pending", "done")
+
+
+def test_a_customer_does_not_wait_long_for_a_change_that_is_already_late():
+    tms = FakeTms()
+    client, awb = tms.client(), tms.add_parcel("DLV1")
+    tms.down = True
+    decide(awb, FRIDAY, "yes-1")
+    minutes_later(31)
+    before = tms.clock.now
+    send_parcel(client, awb)
+    # Tries for 5 seconds, and then one last pause of up to 8. Usually it is 65 seconds.
+    assert 0 < tms.clock.now - before <= 13
 
 
 def test_waiting_for_our_own_limit_does_not_count_as_a_failed_round():

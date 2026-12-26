@@ -20,7 +20,7 @@ from app.brands import settings_of
 from app.config import settings
 from app.dates import delivery_times, find_slot, now_ist
 from app.db import Session, utcnow
-from app.decide import after_saving, decide, digits_of, no_answer, pick, start
+from app.decide import after_saving, decide, digits_of, no_answer, pick, start, tms_is_late
 from app.form import ONLY_QUESTIONS, Address, Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
@@ -28,7 +28,7 @@ from app.reader import ASKED_FOR, Reader
 from app.replies import promises_money, say
 from app.state import BrandSettings, State, Step, Wish
 from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
-from app.writes import queue_write, send_parcel
+from app.writes import is_late, queue_write, send_parcel
 
 log = logging.getLogger("ndr")
 
@@ -168,7 +168,7 @@ def _tell_result(session: DbSession, chat: Conversation) -> list[str] | None:
 
 
 def tell_waiting_customers() -> None:
-    """Send the answers that had to wait for a slow TMS."""
+    """Send the answers that had to wait for a slow TMS. If it takes too long, the desk hears about it."""
     with Session() as session:
         waiting = session.scalars(select(Conversation.id).where(Conversation.waiting_for.is_not(None))).all()
     for conversation_id in waiting:
@@ -177,10 +177,18 @@ def tell_waiting_customers() -> None:
             try:
                 with Session.begin() as session:
                     chat = session.get_one(Conversation, conversation_id)
-                    if chat.waiting_for:
-                        _tell_result(session, chat)
+                    if chat.waiting_for and _tell_result(session, chat) is None:
+                        _call_desk_if_late(session, chat)
             finally:
                 lock.release()
+
+
+def _call_desk_if_late(session: DbSession, chat: Conversation) -> None:
+    """After half an hour without an answer from the TMS. The worker goes on trying."""
+    state = State.model_validate(chat.state)
+    waiting = select(TmsWrite).where(TmsWrite.id.in_(chat.waiting_for), TmsWrite.status == "pending")
+    if not state.tms_late and any(is_late(write) for write in session.scalars(waiting)):  # only once
+        _answer(session, chat, tms_is_late(state))
 
 
 def follow_up_silent_customers() -> None:

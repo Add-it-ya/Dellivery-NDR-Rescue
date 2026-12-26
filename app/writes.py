@@ -6,14 +6,19 @@ send_due     is what the background worker calls, to finish what a crash or an o
 
 Sending a write twice is harmless, because the TMS ignores a key it has already seen. So nothing
 here needs a lock. What matters is the order: the writes of one parcel go out oldest first.
+
+A write without a clear answer stays in the queue with its key, however long the TMS is down. It may
+have worked, so a new write with a new key could book the parcel twice. Only a booking ends without
+an answer, when its delivery time is over.
 """
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as DbSession
 
+from app.dates import now_ist, open_slots
 from app.db import Session, utcnow
 from app.models import Event, TmsWrite
 from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
@@ -21,7 +26,9 @@ from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
 log = logging.getLogger("ndr")
 
 FIRST_MINUTE = timedelta(seconds=60)  # the request that made a write gets this long to send it itself
-MAX_ROUNDS = 8  # with the waits in _postpone, about 30 minutes. After that the desk has to look at it
+LATE_AFTER = timedelta(minutes=30)  # then the desk hears about it, see chat.py. We go on, but with fewer calls
+SHORT_TRY = 5  # seconds for a late write. Nobody should wait long for a TMS that has been silent for so long
+ACCOUNT_RESTS = timedelta(seconds=60)  # when the TMS is silent, one parcel a minute is enough to see if it is back
 
 
 def queue_write(
@@ -63,8 +70,12 @@ def _same_as_the_last(session: DbSession, awb: str, action: str, payload: dict, 
     return last if last and (last.action, last.payload) == (action, payload) else None
 
 
-def send_parcel(client: TmsClient, awb: str, give_up_after: float = PATIENCE) -> None:
-    """Send the unfinished writes of one parcel, oldest first.
+def is_late(write: TmsWrite) -> bool:
+    return utcnow() - write.created_at >= LATE_AFTER
+
+
+def send_parcel(client: TmsClient, awb: str, give_up_after: float = PATIENCE) -> bool:
+    """Send the unfinished writes of one parcel, oldest first. Returns True if none is left.
 
     We stop at the first one without a clear answer. If Friday is still unclear, sending Saturday
     now would let the late Friday booking win.
@@ -75,39 +86,69 @@ def send_parcel(client: TmsClient, awb: str, give_up_after: float = PATIENCE) ->
         )
         writes = session.scalars(unfinished.order_by(TmsWrite.id)).all()
     for write in writes:
-        if not _send(client, write, give_up_after):
-            break
+        if not _send(client, write, min(give_up_after, SHORT_TRY) if is_late(write) else give_up_after):
+            return False
+    return True
 
 
 def send_due(client_for) -> None:
-    """Send every write whose time has come. `client_for` gives the TMS client of an account."""
+    """Send every write whose time has come. `client_for` gives the TMS client of an account.
+
+    If the TMS does not answer, the other parcels of this account wait too. So a long outage costs only a
+    few calls a minute, however many changes are waiting, and customers still find a free call.
+    """
     with Session() as session:
         due = select(TmsWrite.account, TmsWrite.awb).where(
             TmsWrite.status == "pending", TmsWrite.next_try_at <= utcnow()
         )
-        parcels = session.execute(due.distinct()).all()
+        # The parcel with the fewest failures first, so one that always fails cannot hold up the others.
+        due = due.group_by(TmsWrite.account, TmsWrite.awb).order_by(func.max(TmsWrite.rounds))
+        parcels = session.execute(due).all()
+    silent = set()
     for account, awb in parcels:
+        if account in silent:
+            continue
         try:
             # Nobody is waiting for the worker, so it can wait a full minute for a free call.
-            send_parcel(client_for(account), awb, give_up_after=90)
+            if not send_parcel(client_for(account), awb, give_up_after=90):
+                silent.add(account)
+                _let_rest(account)
         except Exception:
             log.exception("Could not send the writes of %s. The other parcels go on.", awb)
 
 
+def _let_rest(account: str) -> None:
+    rested = utcnow() + ACCOUNT_RESTS
+    waiting = (TmsWrite.account == account, TmsWrite.status == "pending", TmsWrite.next_try_at < rested)
+    with Session.begin() as session:
+        session.execute(update(TmsWrite).where(*waiting).values(next_try_at=rested))
+
+
 def _send(client: TmsClient, write: TmsWrite, give_up_after: float) -> bool:
     """Try one write. Returns True when it is finished, whatever the result."""
+    if _time_is_over(write):
+        _finish(write, "gave_up", 0, "TIME_IS_OVER")
+        return True
     try:
         answer, tries = client.write(write.awb, write.action, write.payload, write.key, give_up_after)
     except TmsRejected as no:
         _finish(write, "rejected", no.tries, no.code)
     except TmsUnavailable as silence:
-        return _postpone(write, silence)
+        _postpone(write, silence)
+        return False
     else:
         if _did_what_we_asked(write, answer):
             _finish(write, "done", tries)
         else:
             _finish(write, "rejected", tries, "ANSWER_DOES_NOT_MATCH")
     return True
+
+
+def _time_is_over(write: TmsWrite) -> bool:
+    """The TMS would still book this morning in the afternoon, so we have to look ourselves."""
+    if write.action != "reattempt":
+        return False
+    return write.payload["slot"] not in open_slots(date.fromisoformat(write.payload["date"]), now_ist())
 
 
 def _did_what_we_asked(write: TmsWrite, answer: dict) -> bool:
@@ -141,13 +182,10 @@ def _finish(write: TmsWrite, status: str, tries: int, error: str | None = None) 
             _add_event(session, write, status, tries, error)
 
 
-def _postpone(write: TmsWrite, silence: TmsUnavailable) -> bool:
-    """No clear answer. Try again later, or give up after MAX_ROUNDS."""
+def _postpone(write: TmsWrite, silence: TmsUnavailable) -> None:
+    """No clear answer. Try again later, with the same key."""
     # With 0 tries we never got a free call. That is our own limit, so it does not count as a round.
     rounds = write.rounds + (1 if silence.tries else 0)
-    if rounds >= MAX_ROUNDS:
-        _finish(write, "gave_up", silence.tries, silence.reason)
-        return True
     wait = timedelta(seconds=min(300, 10 * 2**rounds))  # 20, 40, 80, 160, then 300 seconds
     with Session.begin() as session:
         session.execute(
@@ -160,8 +198,8 @@ def _postpone(write: TmsWrite, silence: TmsUnavailable) -> bool:
                 next_try_at=utcnow() + wait,
             )
         )
-        _add_event(session, write, "waiting", silence.tries, silence.reason)
-    return False
+        if not is_late(write):  # later the timeline would fill up with this line
+            _add_event(session, write, "waiting", silence.tries, silence.reason)
 
 
 def _add_event(session: DbSession, write: TmsWrite, result: str, tries: int, error: str | None) -> None:

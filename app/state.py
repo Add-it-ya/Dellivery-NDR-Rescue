@@ -52,6 +52,7 @@ class State(BaseModel):
     not_served: bool = False  # the last one was in a place we do not serve
     wish: Wish = Wish()  # not confirmed yet
     saving: Wish | None = None  # confirmed, and on its way to the TMS
+    tms_late: bool = False  # the TMS has been silent for so long that the desk should look
 
     # What the TMS has accepted
     booked: tuple[date, Slot] | None = None
@@ -70,7 +71,7 @@ class State(BaseModel):
             return "stopped"
         if self.person_writing:
             return "person"
-        if self.with_team:
+        if self.with_team or self.tms_late:
             return "desk"
         if self.closed:
             return "closed"

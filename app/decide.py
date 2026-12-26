@@ -151,7 +151,7 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
     We say "done" only if the TMS accepted everything.
     """
     state = state.model_copy(deep=True)
-    wish, state.saving = state.saving or Wish(), None
+    wish, state.saving, state.tms_late = state.saving or Wish(), None, False
     errors = [error for _, error in results if error]
 
     if errors and state.stopped:
@@ -185,6 +185,12 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
     if state.stopped:
         return Step(state, say + [("stopped", {})])
     return Step(state, say + ask(state, next_question(state), now))
+
+
+def tms_is_late(state: State) -> Step:
+    """The TMS has not answered for half an hour. The chat goes to the desk until it does, and we go on trying."""
+    say = [] if state.with_team else [("to_team", {})]
+    return Step(state.model_copy(update={"tms_late": True}), say)
 
 
 def no_answer(state: State, now: datetime) -> Step:

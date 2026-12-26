@@ -13,7 +13,7 @@
   <div class="card"><h2>Changes accepted</h2><p class="huge">{{ by_status.get("done", 0) }}</p>
     <p class="soft">{{ repeated }} of them needed more than one try. Each try sent the same key, so none was booked twice.</p></div>
   <div class="card"><h2>Changes not accepted</h2><p class="huge">{{ by_status.values() | sum - by_status.get("done", 0) }}</p>
-    <p class="soft">{{ by_status.get("pending", 0) }} waiting, {{ by_status.get("rejected", 0) }} refused, {{ by_status.get("gave_up", 0) }} given up after about 30 minutes.</p></div>
+    <p class="soft">{{ by_status.get("pending", 0) }} waiting, {{ by_status.get("rejected", 0) }} refused, {{ by_status.get("gave_up", 0) }} given up, because the delivery time was over.</p></div>
 </section>
 <section class="card">
   <h2>New failed deliveries</h2>

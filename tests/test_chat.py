@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from app import accounts, chat
+from app import accounts, chat, writes
 from app.dates import IST
 from app.db import Session, utcnow
 from app.form import Address, Day, Form
@@ -81,6 +81,7 @@ def tms(monkeypatch):
     monkeypatch.setattr(accounts, "_clients", {"own": fake.client()})  # all of them, so no test leaves a client behind
     monkeypatch.setattr(chat, "reader", FakeReader())
     monkeypatch.setattr(chat, "now_ist", lambda: datetime(2026, 12, 21, 11, 0, tzinfo=IST))
+    monkeypatch.setattr(writes, "now_ist", lambda: chat.now_ist())
     return fake
 
 
@@ -216,6 +217,92 @@ def test_done_is_only_said_after_the_tms_accepted(tms):
         messages = session.scalars(select(Message.text).where(Message.who == "agent").order_by(Message.id)).all()
     assert "Done" in messages[-1] and len(messages) == 4
     assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+
+
+def worker_after(minutes):
+    """What the worker does after so many more minutes."""
+    with Session.begin() as session:
+        for write in session.scalars(select(TmsWrite)):
+            write.created_at -= timedelta(minutes=minutes)
+            write.next_try_at -= timedelta(minutes=minutes)
+    send_due(accounts.client_for)
+    chat.tell_waiting_customers()
+
+
+def agent_said_and_status(talk):
+    with Session() as session:
+        said = select(Message.text).where(Message.conversation_id == talk, Message.who == "agent").order_by(Message.id)
+        return session.scalars(said).all(), session.get_one(Conversation, talk).status
+
+
+def yes_while_the_tms_is_down(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="en", phone="9000000005"))
+    tell(talk, "tomorrow evening")
+    tms.down = True
+    tell(talk, "yes")
+    return talk
+
+
+def test_the_desk_hears_about_a_long_outage_once_and_the_booking_still_arrives(tms):
+    talk = yes_while_the_tms_is_down(tms)
+    worker_after(20)
+    assert agent_said_and_status(talk)[1] == "open"
+    worker_after(11)
+    said, status = agent_said_and_status(talk)
+    assert (said[-1], status) == (say("to_team", "en"), "desk")
+    worker_after(120)
+    chat.take_over(talk)
+    worker_after(10)
+    chat.hand_back(talk)
+    worker_after(10)
+    assert agent_said_and_status(talk) == (said, "desk")  # nobody is told a second time
+    tms.down = False
+    worker_after(10)
+    said, status = agent_said_and_status(talk)
+    assert "Done" in said[-1] and status == "done"  # it leaves the desk by itself
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+
+
+def test_who_asked_for_a_person_stays_with_the_desk_after_the_outage(tms):
+    talk = yes_while_the_tms_is_down(tms)
+    worker_after(31)
+    tell(talk, "I want to talk to a human")
+    tms.down = False
+    worker_after(10)
+    said, status = agent_said_and_status(talk)
+    assert "Done" in said[-1] and status == "desk"
+
+
+def test_who_waits_for_a_person_already_is_not_told_so_again(tms):
+    talk = yes_while_the_tms_is_down(tms)
+    tell(talk, "I want to talk to a human")
+    before = agent_said_and_status(talk)
+    worker_after(31)
+    assert agent_said_and_status(talk) == before and before[1] == "desk"
+
+
+def test_a_booking_that_never_arrived_in_time_goes_to_the_desk(tms, monkeypatch):
+    talk = yes_while_the_tms_is_down(tms)
+    worker_after(31)
+    tms.down = False
+    monkeypatch.setattr(chat, "now_ist", lambda: datetime(2026, 12, 22, 21, 0, tzinfo=IST))
+    worker_after(10)
+    said, status = agent_said_and_status(talk)
+    assert tms.bookings("DLV1") == [] and "Done" not in said[-1] and status == "desk"
+    tell(talk, "tomorrow evening")
+    tell(talk, "yes")
+    assert agent_said_and_status(talk)[1] == "done"  # a new day works as always
+
+
+def test_after_a_stop_a_long_outage_is_not_mentioned(tms):
+    talk = yes_while_the_tms_is_down(tms)
+    tell(talk, "STOP")
+    said, _ = agent_said_and_status(talk)
+    worker_after(60)
+    tms.down = False
+    worker_after(60)
+    assert agent_said_and_status(talk) == (said, "stopped")
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"] and tms.parcels["DLV1"]["opted_out"]
 
 
 def test_lost_answers_do_not_book_twice(tms):

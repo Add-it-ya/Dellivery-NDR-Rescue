@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import accounts, chat, main
+from app import accounts, chat, main, writes
 from app.dates import IST
 from app.db import Session
 from app.intake import Intake, take_in
@@ -25,6 +25,7 @@ def tms(monkeypatch):
     fake = FakeTms(today=datetime(2026, 12, 21).date())
     monkeypatch.setattr(accounts, "_clients", {"own": fake.client()})  # all of them, so no test leaves a client behind
     monkeypatch.setattr(chat, "now_ist", lambda: datetime(2026, 12, 21, 11, 0, tzinfo=IST))
+    monkeypatch.setattr(writes, "now_ist", lambda: chat.now_ist())
     return fake
 
 
