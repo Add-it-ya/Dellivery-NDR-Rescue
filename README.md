@@ -2,14 +2,14 @@
 
 When a delivery fails, this app messages the customer in their own language, agrees on a fix, and saves it in Dellivery's transport system (TMS). The operations desk can see every chat and take over.
 
-Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope and metrics are in [docs/discovery.md](docs/discovery.md).
+Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope and metrics are in [docs/discovery.md](docs/discovery.md). The diagram, the data model and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Try it
 
 **Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
 
 1. **Play a customer.** Pick one of the six customers on the first page, for example "My address was wrong" or "I want my money back". The chat shows what to say next, and you can also write whatever you like. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, or takes an unused older one if the sandbox makes none, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
-2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. Log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
+2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. **Test login:** user `desk`, password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
 3. Press "Take over" and write a message. It appears on the customer's page by itself. Book or correct a delivery, and give the chat back to the agent.
 4. **Change a brand.** Open "Brands" in the console, take something away from a brand, save, and press "Start a chat" on the same page.
 5. **See the numbers.** [Quality](https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app/quality) shows how often the agent is right, without a login. "Metrics" in the console shows what a rescued parcel costs.
@@ -32,22 +32,24 @@ Chats from the [test endpoints](#test-endpoints) are in the console too, with th
 
 ## Run it on your computer
 
-You need Python 3.13.
+You need Git and Python 3.13. On Windows, use PowerShell.
 
 ```
+git clone https://github.com/Add-it-ya/Dellivery-NDR-Rescue.git
+cd Dellivery-NDR-Rescue
 python -m venv .venv
 .venv/Scripts/activate
 pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
-On Mac and Linux the second line is `source .venv/bin/activate`. Now fill in `TMS_API_KEY` in `.env`. With `SARVAM_API_KEY` and `GROQ_API_KEY` the agent also uses AI, without them it reads messages with word lists only. Then start the app:
+On Mac and Linux the fourth line is `source .venv/bin/activate`. Now fill in `TMS_API_KEY` in `.env`. The comments in that file say where to get a key and what each line is for. With `SARVAM_API_KEY` and `GROQ_API_KEY` the agent also uses AI, without them it reads messages with word lists only. Then start the app:
 
 ```
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000 and log in as above. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one or an AI.
+Open http://localhost:8000 and log in as above. For the [test endpoints](#test-endpoints), also set `EVAL_ENABLED=true` and any long text as `SECRET_KEY`, and start the app again. Run the tests with `python -m pytest`. They use a fake TMS and never call the real one or an AI.
 
 ## Put it on a server
 
@@ -101,7 +103,7 @@ If we do not understand a message, we ask again, the second time with numbered c
 
 **Two AI services.** Sarvam-105B reads Hindi, Hinglish and Tamil. Groq (gpt-oss-120b) reads English. Each is the backup of the other. If both are down, the word lists do the work alone.
 
-**Personal data.** A word goes to the AI only if it is on our lists of harmless words. Everything else becomes a placeholder: "Flat 302, SBI ATM ke paas, 400021" is sent as `[ADDRESS1], [LANDMARK1] ke paas, [PINCODE1]`. Our code puts the real text back afterwards. Every AI call is stored exactly as it was sent, so it can be checked. We do not claim that the AI services keep nothing. That is why the masking happens on our side.
+**Personal data.** A word goes to the AI only if it is on our lists of harmless words. Everything else becomes a placeholder: "Flat 302, SBI ATM ke paas, 400021" is sent as `[ADDRESS1], [LANDMARK1] ke paas, [PINCODE1]`. Our code puts the real text back afterwards. The masked text of every AI call is stored, so it can be checked. Only our fixed instructions, [app/prompt.txt](app/prompt.txt), are left out of it. We do not claim that the AI services keep nothing. That is why the masking happens on our side.
 
 ## The customer page
 
@@ -232,6 +234,8 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/timeline.py` | Everything that happened to one parcel, as one list |
 | `app/login.py` | The login of the console, and the check against forms from other sites |
 | `app/customer.py` | The start page, the chat page for a visitor who plays a customer, and the limits against misuse |
+| `app/cards.py` | The six customers of the first page: story, language and suggested messages |
+| `app/spare.py` | Finds an older, unused test parcel when the sandbox makes no new one |
 | `app/console.py`, `app/metrics.py` | The pages of the console, and its numbers |
 | `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, and a small script for live updates |
 | `app/brands.py` | The settings of each brand, and how the sandbox can play one |
@@ -267,5 +271,6 @@ I used Claude Code to build this.
 | 25 Dec | Fixed an endless loop: the agent asked for a pincode again and again when we do not deliver there | Found it by playing a customer on the live site |
 | 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
 | 26 Dec | Found that the sandbox makes no parcels and accepts no changes, and wrote the way around it. Wrote the six customers to play, with their tests, and played each one with the real AI | Had the idea of the six customers. Approved the fix before it was published |
+| 26 Dec | Wrote ARCHITECTURE.md from the code, followed the setup steps in a fresh copy, and shortened the discovery note to two pages | Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.
