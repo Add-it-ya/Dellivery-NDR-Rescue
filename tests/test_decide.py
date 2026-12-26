@@ -527,8 +527,7 @@ def test_thousands_of_random_chats_never_break_a_rule():
             wanted = [want for want in wants if luck.random() < 0.08]
             talk.hears(*wanted, served=luck.random() < 0.9, **form)
             if len(talk.saved) > saved:  # something was saved, so there was a yes to exactly this wish
-                insists = asked == "confirm_return" and wanted == ["return"]  # they asked for the return twice
-                assert form["answer"] == "yes" and asked in ("confirm", "confirm_return") or insists
+                assert form["answer"] == "yes" and asked in ("confirm", "confirm_return")
                 new = dict(talk.saved[saved:])
                 if "reattempt" in new:
                     day = date.fromisoformat(new["reattempt"]["date"])
@@ -623,14 +622,17 @@ def test_an_item_that_sounds_like_a_promise_is_not_named():
     ]
 
 
-def test_who_insists_on_the_return_gets_it():
+@pytest.mark.parametrize("answer", ["no", "none"])  # "no, take it back", and "let me ask first, before you return it"
+def test_a_return_needs_a_yes_also_when_they_say_it_twice(answer):
     talk = Talk("CUSTOMER_REFUSED", "Customer says not ordered")
     talk.hears("return")
-    assert talk.hears("return", answer="no") == ["returned"]  # "my brother ordered it, but no, take it back"
+    assert "confirm_return" in talk.hears("return", answer=answer)
+    assert talk.saved == []
+    assert talk.hears(answer="yes") == ["returned"]
     assert [action for action, _ in talk.saved] == ["rto"]
 
 
-def test_a_question_beside_it_is_not_insisting():
+def test_a_question_beside_the_return_is_answered_first():
     talk = Talk("CUSTOMER_REFUSED")
     talk.hears("return")
     talk.hears("return", "parcel_details")  # "I did not order it, so who did?"

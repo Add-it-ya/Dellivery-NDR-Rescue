@@ -105,13 +105,11 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if before.asked == "pincode" and before.not_served and form.answer == "no" and not changed:
         return _to_team(state, "to_team")  # there is no other address, so the agent cannot help
     if before.asked in ("confirm", "confirm_return") and not changed and "money_off" not in form.wants:
-        # "My brother ordered it, but no, we don't want it" repeats the wish, and we do not argue. With a question
-        # beside it, such as "who ordered it?", they have not decided yet.
-        insists = before.asked == "confirm_return" and set(form.wants) == {"return"}
-        if form.answer == "yes" or insists:
+        if form.answer == "yes":
             return _save(state, now)
-        # "No, I mean Saturday", when we said Saturday, is not a no. Then we ask once more.
-        same_again = form.slot or any(day.is_wanted for day in form.days)
+        # "No, I mean Saturday", when we said Saturday, is not a no. Then we ask once more. The same for a return: the AI
+        # fills in the same form for "no, it is not mine, return it" and "no, don't return it", and a return is final.
+        same_again = form.slot or any(day.is_wanted for day in form.days) or "return" in form.wants
         if form.answer == "no" and not same_again and state.misses + 1 < MAX_MISSES:
             state.misses += 1
             return Step(state, say + ask(state, "change", now))

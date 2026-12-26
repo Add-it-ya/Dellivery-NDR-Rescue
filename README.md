@@ -97,7 +97,7 @@ The AI only reads. It fills in a small form: what the customer wants, which day,
 2. Try to read it with word lists. "Yes" or "kal shaam" needs no AI.
 3. If a word is unknown, hide the personal data and ask the AI to fill in the form.
 4. Code turns "parso" into a real date in India time and checks the rules: no Sundays, at most 3 days ahead, a pincode that fits the city.
-5. Repeat the date or address back and ask for a yes. Only a STOP needs no yes.
+5. Repeat the date or address back and ask for a yes. Only a STOP needs no yes. A return cannot be undone, so it needs a clear yes, or a clear "take it back". "Ok, wait" or "yes, my brother ordered it" is not enough.
 6. Save the change in the TMS. The customer reads "Done" only after the TMS has accepted it.
 
 If we do not understand a message, we ask again, the second time with numbered choices. After the third unclear message in a row, or when the customer asks for a person, the desk takes over.
@@ -216,6 +216,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 ## Known limits
 
 - One of the 77 chats of 26 December still fails: a message with pieces of program code around "tomorrow evening". The agent takes a piece of it for an address and asks for the pincode. Nothing wrong is saved. After the first run we wrote 13 more chats against our own fixes, for example "don't send it back". They are in the same file and marked, and they do not count in the table.
+- If both AI services are down, "ok, wait" counts as a yes to a delivery time. The customer can still change it. A return is never saved like that.
 - If a customer says that they did not order the parcel, or asks whose it is, the agent names the first name and the item. So everybody who holds that phone can read them. Without it, a family cannot find out who ordered it. The family name, the address and the phone number are not shown.
 - A phone number is hidden before the AI sees it, also when it is written in words ("nine eight double seven"). Half in digits and half in words is not recognised as one number.
 - One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
@@ -281,5 +282,6 @@ I used Claude Code to build this.
 | 26 Dec | Found that a change was given up after 30 minutes without an answer from the TMS, and that a new try could then book twice. Wrote the fix with its tests | Asked for the fix, and approved it before it was published |
 | 26 Dec | Found that the brief names a second sandbox and that our test endpoints refused its keys. Made one key there, wrote the fix with its tests, and tried it with real keys of both | Said yes to the key and to the fix, and approved it before it was published |
 | 26 Dec | Played the customer and a strict tester with 90 new chats, found 21 misses in the first 77, and fixed 20. The worst: "STOP" after a swear word was not an opt-out | Asked for these tests, and whether the agent says in whose name the parcel is. Approved it before it was published |
+| 27 Dec | Checked the changes of 26 December and found that a parcel could go back without a yes, for example after "let me ask my brother before you return it". Also found that "ok, wait" counted as a yes, and "your driver didn't stop" as an opt-out. Wrote the fix with its tests | Asked for the check, and approved the fix before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

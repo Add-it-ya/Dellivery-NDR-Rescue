@@ -549,8 +549,8 @@ def test_the_word_stop_in_another_sense_is_not_an_opt_out(tms, monkeypatch):
         ),
         "please don't stop": Form(),
         "You did not contact me before coming": Form(manner="abusive"),
-        "is my parcel at main stop?": Form(wants=["parcel_status"]),
-        "what the fuck, bring it tomorrow evening to main stop": Form(
+        "is my parcel at main STOP?": Form(wants=["parcel_status"]),
+        "what the fuck, bring it tomorrow evening to main STOP": Form(
             days=[Day(word="tomorrow", means="tomorrow", when="future")], slot="evening", manner="abusive"
         ),
     }
@@ -559,8 +559,8 @@ def test_the_word_stop_in_another_sense_is_not_an_opt_out(tms, monkeypatch):
     assert tell(talk, "Flat 5, near the last stop") == [say("ask_pincode", "en")]
     tell(talk, "please don't stop")
     tell(talk, "You did not contact me before coming")
-    tell(talk, "is my parcel at main stop?")
-    tell(talk, "what the fuck, bring it tomorrow evening to main stop")
+    tell(talk, "is my parcel at main STOP?")
+    tell(talk, "what the fuck, bring it tomorrow evening to main STOP")
     assert not tms.parcels["DLV1"]["opted_out"]
 
 
@@ -595,12 +595,100 @@ def test_an_insult_that_the_ai_misses_ends_politely_too(tms, monkeypatch):
     assert tell(talk, "no no, fuck this") == [say("close_politely", "en")]
 
 
-def test_who_knows_not_who_ordered_it_but_wants_it_gone_is_not_asked_again(tms, monkeypatch):
+# A yes. Without it nothing is saved, and a return and an opt-out cannot be undone. Found on 27 December
+
+
+def test_a_parcel_goes_back_only_after_a_clear_yes(tms, monkeypatch):
+    # What the AI really answered. It found nothing in the first four, so our word lists had a look at them, too.
+    unclear = {
+        "wait, let me ask my brother before you return it": Form(),
+        "ok wait": Form(),
+        "ok, what is in the parcel?": Form(),
+        "return mat karo": Form(language="hinglish"),
+        "return cancel karo": Form(wants=["return"], language="hinglish"),
+        "nahi nahi return mat karo": Form(answer="no", wants=["return"], language="hinglish"),
+        "haan chahiye": Form(answer="yes", language="hinglish"),
+        "stop the return": Form(wants=["stop_messages"]),
+        "stop the return please": Form(answer="no", wants=["return", "stop_messages"]),
+        "yes my brother wants it, and stop messaging me": Form(answer="yes", wants=["delivery", "stop_messages"]),
+    }
+    without_ai = ["yes, my brother ordered it", "haan bhai ne mangaya tha", "ஆமா, என் தம்பி ஆர்டர் பண்ணான்", "yes you idiots"]
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | unclear)
+    for number, text in enumerate([*unclear, *without_ai]):
+        awb = tms.add_parcel(f"DLV{number}", "CUSTOMER_REFUSED", language="en", phone=f"90000007{number:02}")
+        talk, _ = begin(awb)
+        assert "Shall we send the parcel back" in tell(talk, "no")[-1]
+        tell(talk, text)
+        assert tms.parcels[awb]["status"] != "RTO_CONFIRMED", text
+        assert tms.parcels[awb]["opted_out"] == ("stop messaging" in text), text
+        if not tms.parcels[awb]["opted_out"]:
+            tell(talk, "yes")
+            assert tms.parcels[awb]["status"] == "RTO_CONFIRMED", text
+
+
+def test_who_insists_gets_the_return_at_once(tms):
+    insisting = ["I never ordered this!", "no, take it back", "nahi chahiye, wapas le jao", "வேண்டாம், திருப்பி அனுப்புங்கள்"]
+    for number, text in enumerate(insisting):
+        awb = tms.add_parcel(f"DLV{number}", "CUSTOMER_REFUSED", language="en", phone=f"90000010{number:02}")
+        talk, _ = begin(awb)
+        tell(talk, "no")
+        tell(talk, text)
+        assert tms.parcels[awb]["status"] == "RTO_CONFIRMED", text
+    assert chat.reader.asked_about == []  # we know every word, so we need no AI
+
+
+def test_who_only_wants_it_gone_does_not_hear_the_name_again(tms, monkeypatch):
     refusal = {"no idea who ordered this, take it back": Form(wants=["return"])}
     monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | refusal)
     talk, _ = begin(tms.add_parcel("DLV1", "CUSTOMER_REFUSED", language="en", phone="9000000602"))
-    tell(talk, "no")
-    assert tell(talk, "no idea who ordered this, take it back") == [say("returned", "en", brand="Wakefit")]
+    assert "in the name of Test" in tell(talk, "no")[0]
+    assert tell(talk, "no idea who ordered this, take it back") == [say("confirm_return", "en", brand="Wakefit")]
+
+
+def test_a_longer_yes_that_names_the_return_or_a_stop_is_clear(tms, monkeypatch):
+    clear = {
+        "yes, just take the damn thing": Form(answer="yes", wants=["return"], manner="abusive"),
+        "yes and stop messaging me": Form(answer="yes", wants=["return", "stop_messages"]),
+    }
+    without_ai = ["haan isko return kar dena", "yes, no more messages please"]
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | clear)
+    for number, text in enumerate([*clear, *without_ai]):
+        awb = tms.add_parcel(f"DLV{number}", "CUSTOMER_REFUSED", language="en", phone=f"90000008{number:02}")
+        talk, _ = begin(awb)
+        tell(talk, "no")
+        tell(talk, text)
+        assert tms.parcels[awb]["status"] == "RTO_CONFIRMED", text
+        assert tms.parcels[awb]["opted_out"] == ("messag" in text), text
+
+
+def test_ok_wait_books_nothing_but_a_longer_yes_does(tms, monkeypatch):
+    answers = {"ok let me check with my wife first": Form(), "yes thats all good": Form(answer="yes")}
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | answers)
+    talk, _ = begin(tms.add_parcel("DLV1", language="en"))
+    tell(talk, "tomorrow evening")
+    assert "Is this right" in tell(talk, "ok let me check with my wife first")[-1]
+    assert tms.bookings("DLV1") == []
+    tell(talk, "yes thats all good")
+    assert tms.bookings("DLV1") == ["2026-12-22 evening"]
+
+
+def test_where_the_ai_finds_nothing_our_no_and_its_language_still_count(tms, monkeypatch):
+    nothing = {"nahi [UNKNOWN1]": Form(language="hinglish"), "[UNKNOWN1] parcel [UNKNOWN2]": Form(language="other")}
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | nothing)
+    talk, _ = begin(tms.add_parcel("DLV1", "CUSTOMER_REFUSED", language="hinglish", phone="9000000911"))
+    assert say("confirm_return", "hinglish", brand="Wakefit") in tell(talk, "nahi re baba")[-1]
+    talk, _ = begin(tms.add_parcel("DLV2", language="hi", phone="9000000912"))
+    assert tell(talk, "amar parcel kothay") == [say("other_language", "hi")]  # Bengali
+
+
+def test_a_driver_who_did_not_stop_is_no_opt_out(tms, monkeypatch):
+    complaints = {"your driver didn't stop": Form(), "where did he stop?": Form(manner="off_topic")}
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | complaints)
+    talk, _ = begin(tms.add_parcel("DLV1", language="en", phone="9000000901"))
+    for text in [*complaints, "the van won't stop!"]:  # the last one without an AI
+        tell(talk, text)
+    assert not tms.parcels["DLV1"]["opted_out"]
+    assert tell(talk, "tomorrow evening") != []
 
 
 def test_the_name_goes_to_the_customer_but_never_to_the_ai(tms):

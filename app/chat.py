@@ -329,7 +329,12 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
             session.add_all(AiRequest(conversation_id=chat.id, **vars(call)) for call in calls)
     if form is None or form == Form(language=form.language):  # no AI, or it found nothing
         rough = rules.read_roughly(text, masked)
-        form = rough.model_copy(update={"language": form.language}) if form else rough
+        if form:
+            rough.language = form.language
+            # "Ok, let me ask my wife first" starts like a yes, but the AI saw that it is none
+            if rough.answer == "yes":
+                rough.answer = "none"
+        form = rough
     _correct(form, text, state)
     for part, value in form.address.model_dump(exclude_none=True).items():
         setattr(form.address, part, restore(value, masked.hidden))
@@ -357,9 +362,9 @@ def _correct(form: Form, text: str, state: State) -> None:
     way = rules.way_to_pay(text) or ("pay_online" if {"pay_online", "pay_cash"} <= set(form.wants) else None)
     if way:
         form.wants = [want for want in form.wants if want not in ("pay_online", "pay_cash")] + [way]
-    # An opt-out cannot be undone. So when the customer is only angry, or wants a delivery but no phone calls,
-    # the message itself must ask for no more messages.
-    unlikely = form.manner == "abusive" or "delivery" in form.wants
+    # An opt-out cannot be undone. So when the customer is only angry, or wants a delivery but no phone calls, or says
+    # "stop the return", the message itself must ask for no more messages.
+    unlikely = form.manner == "abusive" or "delivery" in form.wants or rules.mentions(text, "stop_the_return")
     if "stop_messages" in form.wants and unlikely and not rules.says_stop(text):
         form.wants.remove("stop_messages")
     if rules.swears(text):
@@ -377,6 +382,12 @@ def _correct(form: Form, text: str, state: State) -> None:
     no_wish = not place_or_time and not set(form.wants) - ONLY_QUESTIONS
     if (form.manner == "off_topic" or no_wish) and rules.mentions(text, "person"):
         form.wants.append("person")
+    # "Haan chahiye" (yes, I want it) and "yes, my brother ordered it" are no yes to "Shall we send it back?". A return
+    # cannot be undone, so whoever writes more than a simple yes must also say that the parcel can go. If not, we ask once
+    # more. Only after "yes, and no more messages" we cannot ask again.
+    says_so = "return" in form.wants or set(form.wants) == {"stop_messages"}
+    if state.asked == "confirm_return" and form.answer == "yes" and not says_so:
+        form.answer, form.manner = "none", "normal"
 
 
 def _is_served(client: TmsClient, form: Form) -> bool | None:

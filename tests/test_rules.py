@@ -3,7 +3,17 @@
 import pytest
 
 from app.masking import mask
-from app.rules import MENTIONS, mentions, corrected_number, number_in, read_roughly, read_simple, says_stop, way_to_pay
+from app.rules import (
+    MENTIONS,
+    corrected_number,
+    insists,
+    mentions,
+    number_in,
+    read_roughly,
+    read_simple,
+    says_stop,
+    way_to_pay,
+)
 
 
 @pytest.mark.parametrize(
@@ -109,10 +119,49 @@ def test_yes_but_is_not_a_yes(text):
         ("મને મેસેજ મળ્યો", False), ("dont stop the delivery", False),
         ("please don’t stop", False), ("bring it to the last stop", False), ("you call non-stop!", False),
         ("please stop.", True), ("bus stop ke paas nahi aana, STOP", True),
+        ("your driver didn't stop", False), ("where did he stop?", False), ("he won't stop!", False),
+        ("is there a pickup stop?", False), ("is my parcel at main stop?", False), ("the van didn’t stop.", False),
+        ("stop", True), ("ok, stop", True), ("bas karo, stop!", True), ("bhenchod stop", True),
+        ("mujhe nahi chahiye STOP", True), ("I told you to STOP.", True),
+        ("drop it at the bus STOP", False), ("please don't STOP!", False),
     ],
 )  # fmt: skip
 def test_only_a_real_stop_is_a_stop(text, stop):
     assert says_stop(text) == stop
+
+
+@pytest.mark.parametrize(
+    "text, sure",
+    [
+        ("no, take it back", True), ("We don’t want it. Return it please", True), ("I never ordered this!!", True),
+        ("nobody here ordered it, take it back", True), ("nahi, nahi chahiye", True), ("maine order nahi kiya, wapas le jao", True),
+        ("नहीं चाहिए, वापस ले जाइए", True), ("வேண்டாம், திருப்பி அனுப்புங்கள்", True), ("thiruppi anuppunga", True),
+        ("no, don't take it back", False), ("take it back?", False), ("take it back. no", False), ("no return", False),
+        ("I don't want it back", False), ("I don't want to return it", False), ("I did not order it, my brother did", False),
+        ("let me ask my brother before you return it", False), ("take it back and bring a red one", False),
+        ("nahi nahi chahiye", False), ("nahi nahi, chahiye", False), ("nahi le jao", False), ("wapas mat le jao", False),
+        ("नहीं नहीं चाहिए", False), ("नहीं ले जाओ", False), ("வேண்டாம்", False), ("திருப்பி அனுப்ப வேண்டாம்", False), ("no", False),
+    ],
+)  # fmt: skip
+def test_insisting_on_the_return_counts_only_if_we_know_every_word(text, sure):
+    form = read_simple(text, "confirm_return")
+    assert insists(text) == sure == (form is not None and form.answer == "yes")
+
+
+def test_insisting_means_nothing_at_other_questions():
+    assert read_simple("no, take it back", "deliver_or_return") is None  # so the AI reads it
+
+
+@pytest.mark.parametrize(
+    "text, only_the_return",
+    [
+        ("stop the return", True), ("Please STOP my return", True), ("return stop karo", True), ("stop return", True),
+        ("return ko stop kar do", True), ("रिटर्न स्टॉप करो", True),
+        ("STOP return it", False), ("STOP. return it", False), ("return it and stop messaging me", False),
+    ],
+)  # fmt: skip
+def test_stop_the_return_is_about_the_parcel(text, only_the_return):
+    assert mentions(text, "stop_the_return") == only_the_return
 
 
 @pytest.mark.parametrize(

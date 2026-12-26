@@ -2,9 +2,9 @@
 
 read_simple   for messages that need no AI, such as "yes", "STOP" or "kal shaam". It returns a form
               only if it knows every single word.
-read_roughly  the last resort when both AI services are down. It may miss things, but it cannot do
-              harm, because the customer always confirms before we save anything. It also has a second
-              look at messages in which the AI found nothing.
+read_roughly  the last resort when both AI services are down. It may miss things, and it takes "ok, wait" for
+              a yes. So a return needs more than that, see _correct in chat.py. It also has a second look at
+              messages in which the AI found nothing, but there its yes does not count.
 """
 
 import re
@@ -74,8 +74,10 @@ ABUSE = (
     *SWEARING,
 )  # fmt: skip
 
-# "The last stop", "please don't stop": after these words, "stop" is no opt-out.
-OTHER_STOPS = set("bus metro auto train last next first the dont not never cant non-".split())
+# "Your driver didn't stop" and "the last stop" are no opt-out, and an opt-out cannot be undone. So a small "stop" needs
+# nothing before it, or one of these words, or an insult. STOP in capitals is how we write it ourselves.
+OTHER_STOPS = set("bus metro auto train last next first the dont not never cant didnt doesnt wont wouldnt non-".split())
+BEFORE_STOP = set("please plz pls kindly just now and so ok okay no nahi bas bhai yaar sir ab abhi said off".split())
 
 # "No more messages" in languages that we do not speak: the word for message, and one of the words for "do not send".
 STOP_ELSEWHERE = {
@@ -94,12 +96,35 @@ AGREED = (
     "no problem", "no issue", "no worries", "koi baat nahi", "thats the one", "thats it", "that works", "go ahead",
 )  # fmt: skip
 
-# The AI has no word for the last two, and often takes the first one for something else. Teaching it more words made it
+# "Shall we send it back?" "No, we don't want it, take it back." If they insist, we do not argue, says the client. But
+# "no, don't take it back" has almost the same words. So the whole message must be made of these parts.
+BEFORE_IT = (
+    "no|nope|nah|yes|ok|okay|please|pls|plz|just|we|i|i said|i told you|sir|parcel|nahi|nahin|haan|ji|bhai|bola na|mujhe|humein|"
+    "hamein|hume|maine|ise|isko|नहीं|हाँ|जी|भाई|मुझे|हमें|मैंने|इसे|இல்லை|வேண்டாம்|எனக்கு|illai|vendam|venda|enakku"
+)
+TAKE_IT_BACK = (
+    r"(?:take|send) (?:it|this|that|the parcel) back|take it away|return (?:it|this|that|the parcel)"
+    r"|(?:dont|do not) (?:want|need) (?:it|this|that|the parcel)(?: anymore)?|(?:never|didnt|did not) order(?:ed)? (?:it|this|that)"
+    r"|(?:nobody|no one)(?: here| at home)? ordered (?:it|this|that)|order nahin? kiya|ऑर्डर नहीं किया"
+    # "Nahi nahi chahiye" can mean "no no, I want it", and "nahi le jao" can mean "don't take it". With a comma it is clear.
+    r"|(?<!nahi )(?<!nahin )(?:nahin? chahiye|(?:[wv]a+p[ai]s )?le (?:jao|jaiye|jaye)"
+    r"|[wv]a+p[ai]s (?:karo|kar do|kar dijiye|bhejo|bhej do|bhej dijiye)|return (?:karo|kar do|kar dijiye))"
+    r"|(?<!नहीं )(?:नहीं चाहिए|(?:वापस )?ले (?:जाओ|जाइए|जाइये)|वापस (?:करो|कर दो|कर दीजिए|भेजो|भेज दो|भेज दीजिए))"
+    r"|(?:திருப்பி )?(?:எடுத்துக்கோங்க|எடுத்துட்டு போங்க|எடுத்துட்டு போயிடுங்க)"
+    r"|திருப்பி (?:அனுப்புங்கள்|அனுப்புங்க|அனுப்பிடுங்க)|thiruppi (?:anuppunga|anupunga|anuppidunga)|(?:thirumba |thiruppi )?eduthukonga"
+)
+AFTER_IT = "please|pls|plz|sir|thanks|now|bhai|ji|na|ok"
+INSISTS = re.compile(f"(?:(?:(?:{BEFORE_IT}|,) )*(?:{TAKE_IT_BACK}) )+(?:(?:{AFTER_IT}|,) )*")
+
+# The AI has no word for the last two, and often takes the first two for something else. Teaching it more words made it
 # read older chats worse (135 of 140 right instead of 139), so we look for these ourselves.
 MENTIONS = {
     "person": re.compile(  # we have the wrong person, or they want a call
         r"\bwrong (?:number|person)\b|\bgalat number hai\b|(?<!not )(?<!dont )(?<!don't )\bcall me\b"
         r"|\bmujhe (?:call|phone) (?:karo|kijiye|kar)"
+    ),
+    "stop_the_return": re.compile(  # but not "STOP return it", which is both a STOP and a return
+        r"\bstop (?:(?:the|this|my) )?return\b(?! (?:the|this|my|it)\b)|\breturn (?:ko )?stop\b|रिटर्न (?:को )?स्टॉप"
     ),
     "parcel_details": re.compile(  # what is inside, or who ordered it?
         r"\bwho (?:has )?ordered\b|\bwhose (?:name|parcel|order)|\bwhat(?:'?s| is) (?:inside|in it|in this|in the parcel|it)\b"
@@ -145,6 +170,8 @@ def read_simple(text: str, asked: str) -> Form | None:
         return Form(wants=["stop_messages"])
     if words == {"team"}:
         return Form(wants=["person"])
+    if asked == "confirm_return" and insists(text):
+        return Form(answer="yes")
 
     days, slot = find_days(text), find_slot(text)
     said = [day.word for day in days] + ([slot[1]] if slot else [])
@@ -168,15 +195,29 @@ def read_simple(text: str, asked: str) -> Form | None:
     )
 
 
+def insists(text: str) -> bool:
+    """Is the whole message a "take it back" in other words, and no question?"""
+    parts = [" ".join(words_of(part)).replace("'", "") for part in re.split(r"[.,;:!।\n]+", text)]
+    return "?" not in text and INSISTS.fullmatch(" , ".join(filter(None, parts)) + " ") is not None
+
+
 def says_stop(text: str) -> bool:
     """Does the message really ask for no more messages? "Stop wasting my time" does not."""
-    simple = text.lower().replace("’", "").replace("'", "")
-    plain = " " + " ".join(words_of(simple))
+    as_written = text.replace("’", "").replace("'", "")
+    plain = " " + " ".join(words_of(as_written))
     return (
-        any(before not in OTHER_STOPS for before in re.findall(r"(\S*)\s*\bstop\s*(?:[^\w\s]|$)", simple))
+        any(_is_for_us(*found) for found in re.findall(r"(\S*)\s*\b(stop)\s*(?:[^\w\s]|$)", as_written, re.IGNORECASE))
         or any(f" {start}" in plain for start in PHRASES["stop_messages"])
         or any(word in text and any(no in text for no in never) for word, never in STOP_ELSEWHERE.items())
     )
+
+
+def _is_for_us(before: str, stop: str) -> bool:
+    before = before.lower()
+    if before in OTHER_STOPS:
+        return False
+    said_to_us = not before or before in BEFORE_STOP or before[-1] in ".,!?;:।" or before.startswith(SWEARING)
+    return stop == "STOP" or said_to_us
 
 
 def mentions(text: str, want: str) -> bool:
