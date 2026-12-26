@@ -74,17 +74,21 @@ class RateLimiter:
 
 
 class TmsClient:
-    """Talks to the TMS with the API key of one account."""
+    """Talks to the TMS with the API key of one account.
 
-    def __init__(self, base_url: str, api_key: str, account="own", limiter: RateLimiter | None = None, transport=None):
+    There are two sandboxes, and a key works in one of them only. The client finds out in which.
+    """
+
+    def __init__(
+        self, urls: list[str], api_key: str, account="own", limiter: RateLimiter | None = None, transport=None
+    ):
         # The slowest answer in our tests took 1.2 seconds, so 5 seconds means it is not coming.
         # Tests pass a transport that leads to the fake TMS.
-        self._http = httpx.Client(
-            base_url=base_url,
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=5.0,
-            transport=transport,
-        )
+        headers = {"Authorization": f"Bearer {api_key}"}
+        self._sandboxes = [
+            httpx.Client(base_url=url, headers=headers, timeout=5.0, transport=transport) for url in urls
+        ]
+        self._home = None  # the sandbox that has accepted our key
         self.account = account  # only the saved writes of this account go out with this key
         self.limiter = limiter or RateLimiter()
         self.counts = Counter()  # shown on the health page
@@ -141,14 +145,18 @@ class TmsClient:
             raise ValueError("A write without a key could be booked twice")
         headers = {"Idempotency-Key": key} if key else None
         stop_at = self.limiter.clock() + give_up_after
-        tries, reason = 0, "RATE_LIMITED"
+        tries, reason, refused_by = 0, "RATE_LIMITED", set()
 
         while self.limiter.wait_turn(stop_at, background):
             tries += 1
             self._count("calls" if tries == 1 else "retries")
+            # Until one has accepted our key they take turns, so a sandbox that is down cannot block the other one.
+            left = [sandbox for sandbox in self._sandboxes if sandbox not in refused_by]
+            sandbox = self._home or left[(tries - 1) % len(left)]
             try:
-                response = self._http.request(method, path, params=params, json=body, headers=headers)
+                response = sandbox.request(method, path, params=params, json=body, headers=headers)
                 if response.status_code < 400:
+                    self._home = sandbox
                     return response.json(), tries
             except (httpx.TransportError, ValueError) as error:
                 # Timed out, connection dropped, or only half an answer arrived.
@@ -159,6 +167,12 @@ class TmsClient:
                     self._count("rate_limited")
                     self.limiter.pause(float(response.headers.get("Retry-After", 5)))
                     continue  # wait_turn does the waiting
+                if response.status_code == 401:
+                    # It does not know our key, so it has changed nothing. Only if all of them say so, the key is wrong.
+                    self._home = None
+                    refused_by.add(sandbox)
+                    if len(refused_by) < len(self._sandboxes):
+                        continue
                 if response.status_code < 500:
                     raise TmsRejected(*_error_of(response), tries)
                 reason = f"HTTP_{response.status_code}"

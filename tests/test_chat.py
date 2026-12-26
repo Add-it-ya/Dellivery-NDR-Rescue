@@ -15,7 +15,7 @@ from app.models import AiRequest, Conversation, Event, Message, GuestAccount, Tm
 from app.reader import AiCall
 from app.replies import say
 from app.writes import send_due
-from tests.fake_tms import FakeTms
+from tests.fake_tms import FakeTms, two_sandboxes
 
 API = "/api/eval/conversations"
 browser = TestClient(app)
@@ -295,6 +295,36 @@ def test_a_testers_key_is_encrypted_and_later_deleted(tms, monkeypatch):
     accounts.forget_old_keys(utcnow() + timedelta(seconds=1))
     with Session() as session:
         assert session.query(GuestAccount).count() == 0
+
+
+@pytest.mark.parametrize("key", ["key of the first", "key of the second"])
+def test_a_tester_can_bring_a_key_of_either_sandbox(tms, monkeypatch, key):
+    first, second = FakeTms(today=tms.today), FakeTms(today=tms.today)
+    first.only_key, second.only_key = "key of the first", "key of the second"
+    monkeypatch.setattr(accounts, "TmsClient", two_sandboxes(first, second))
+    right, wrong = (first, second) if key == first.only_key else (second, first)
+    for sandbox in (right, wrong):
+        sandbox.add_parcel("DLV1", language="en")  # the same number in both, so a mix-up would show
+    talk, _ = begin("DLV1", key=key)
+    tell(talk, "tomorrow evening")
+    del accounts._clients[next(name for name in accounts._clients if name != "own")]  # a restart before the yes
+    assert "Done" in tell(talk, "yes")[0]
+    assert right.bookings("DLV1") == ["2026-12-22 evening"] and wrong.bookings("DLV1") == []
+
+
+def test_a_key_that_no_sandbox_knows_gets_a_clear_error(tms, monkeypatch):
+    first, second = FakeTms(), FakeTms()
+    first.only_key = second.only_key = "another key"
+    monkeypatch.setattr(accounts, "TmsClient", two_sandboxes(first, second))
+    answer = browser.post(API, json={"awb": "DLV1", "tms_api_key": "wrong key"})
+    assert answer.status_code == 400 and "UNAUTHORIZED" in answer.json()["detail"]
+    assert "wrong key" not in answer.text
+    with Session() as session:
+        assert session.query(GuestAccount).count() == 0  # a key that does not work is not kept
+
+
+def test_our_own_key_may_be_from_either_sandbox_too():
+    assert [sandbox.base_url.host for sandbox in accounts._clients["own"]._sandboxes] == ["tms.test", "second.test"]
 
 
 def test_clear_errors_for_testers(tms):

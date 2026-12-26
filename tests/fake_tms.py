@@ -39,6 +39,7 @@ class FakeTms:
         self.down = False  # True: every call fails
         self.no_new_parcels = False  # True: the sandbox makes no test parcels, all other calls work
         self.stuck_date = None  # calls that ask for this date fail, all others work
+        self.only_key = None  # set: every other API key is refused, as the real sandboxes do
         self.clock = FakeClock()
         self.parcels: dict[str, dict] = {}
         self.ndrs: dict[str, dict] = {}  # the failed delivery of each parcel
@@ -52,7 +53,7 @@ class FakeTms:
     def client(self, account="own") -> TmsClient:
         limiter = RateLimiter(clock=self.clock, sleep=self.clock.sleep)
         transport = httpx.MockTransport(self._handle)
-        return TmsClient("http://tms.test", "test-key", account, limiter=limiter, transport=transport)
+        return TmsClient(["http://tms.test"], "test-key", account, limiter=limiter, transport=transport)
 
     def add_parcel(
         self, awb: str, reason="CUSTOMER_NOT_REACHABLE", remark="Phone switched off, no answer at door",
@@ -92,6 +93,8 @@ class FakeTms:
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         with self._lock:
+            if self.only_key and request.headers["Authorization"] != f"Bearer {self.only_key}":
+                return _error(401, "UNAUTHORIZED")
             minute = int(self.clock.now // 60)
             self.calls_in_minute[minute] += 1
             if self.calls_in_minute[minute] > 30:
@@ -184,6 +187,18 @@ class FakeTms:
             event, parcel["opted_out"] = "CUSTOMER_OPTED_OUT", True
         parcel["timeline"].append({"event": event, "detail": detail})
         return None
+
+
+def two_sandboxes(first: FakeTms, second: FakeTms):
+    """Takes the place of TmsClient in a test. The two addresses lead to these two stand-ins."""
+    at = {"tms.test": first, "second.test": second}
+    transport = httpx.MockTransport(lambda request: at[request.url.host]._handle(request))
+
+    def client(urls, api_key, account) -> TmsClient:
+        limiter = RateLimiter(clock=first.clock, sleep=first.clock.sleep)
+        return TmsClient(urls, api_key, account, limiter=limiter, transport=transport)
+
+    return client
 
 
 def _error(status: int, code: str, headers: dict | None = None) -> httpx.Response:

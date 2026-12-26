@@ -11,7 +11,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///local.db"  # the server sets this to the address of its Postgres
+
+    # There are two sandboxes, each with its own keys and parcels. The pilot pack names the first one, and our
+    # own key is from there. The brief, as we read it on 26 December 2026, names the second one.
     tms_base_url: str = "https://d2fx6o52qv8n2b.cloudfront.net"
+    tms_second_url: str = "https://em6eedf3kv.ap-south-1.awsapprunner.com"
 
     # SecretStr prints as ****, so these cannot leak into a log
     tms_api_key: SecretStr = SecretStr("")
@@ -25,6 +29,10 @@ class Settings(BaseSettings):
     # The demo login of the console. It is in the README, so it protects sandbox data only.
     console_user: str = "desk"
     console_password: SecretStr = SecretStr(DEMO_PASSWORD)
+
+    @property
+    def tms_urls(self) -> list[str]:
+        return [url for url in (self.tms_base_url, self.tms_second_url) if url]
 
 
 settings = Settings()

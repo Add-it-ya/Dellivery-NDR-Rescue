@@ -88,6 +88,8 @@ The proof is in `tests/test_writes.py`: 100 bookings, 30% of the answers lost, e
 
 A clear "no" from the TMS, for example for a Sunday, is not an outage and is never sent again. If the pincode was the problem, we ask for another one. Otherwise the desk takes over.
 
+**There are two sandboxes,** one named in the pilot pack and one in the brief, and a key works in one of them only. The client asks the first one, and the second one if the first does not know the key or does not answer. Then it stays where the key worked (`tms.py`). This cannot book twice, because a sandbox that does not know the key changes nothing.
+
 ## Trade-offs
 
 | We chose | Because | We gave up |

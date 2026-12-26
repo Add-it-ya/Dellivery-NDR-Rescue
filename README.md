@@ -83,6 +83,7 @@ They play a customer without a chat window, and work when `EVAL_ENABLED=true`.
 | `POST /api/eval/conversations` | `{"awb": "...", "tms_api_key": "..."}` | `{"conversation_id": "...", "messages": [{"text": "..."}]}` |
 | `POST /api/eval/conversations/{id}/messages` | `{"text": "..."}` | `{"messages": [{"text": "..."}]}` |
 
+- A key of either sandbox works. There are two, one in the pilot pack and one in the brief, each with its own keys and parcels. The app finds out by itself where your key belongs.
 - The second call answers after the change is saved in the TMS. If the TMS is down for longer than about a minute, the answer says that we are still saving, and we keep trying.
 - An empty `text` means that the customer did not answer. The first time we send a reminder, the second time the desk takes over.
 - After a STOP, `messages` is an empty list.
@@ -277,6 +278,7 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
 | 26 Dec | Found that the sandbox makes no parcels and accepts no changes, and wrote the way around it. Wrote the six customers to play, with their tests, and played each one with the real AI | Had the idea of the six customers. Approved the fix before it was published |
 | 26 Dec | Wrote ARCHITECTURE.md from the code, followed the setup steps in a fresh copy, and shortened the discovery note to two pages | Approved it before it was published |
+| 26 Dec | Found that the brief names a second sandbox and that our test endpoints refused its keys. Made one key there, wrote the fix with its tests, and tried it with real keys of both | Said yes to the key and to the fix, and approved it before it was published |
 | 26 Dec | Played the customer and a strict tester with 90 new chats, found 21 misses in the first 77, and fixed 20. The worst: "STOP" after a swear word was not an opt-out | Asked for these tests, and whether the agent says in whose name the parcel is. Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

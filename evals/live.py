@@ -18,7 +18,7 @@ from app.tms import RateLimiter, TmsClient
 
 KEY = settings.tms_api_key.get_secret_value()
 # The site uses the same key, so we take only a part of the 30 calls a minute.
-tms = TmsClient(settings.tms_base_url, KEY, limiter=RateLimiter(limit=10))
+tms = TmsClient(settings.tms_urls, KEY, limiter=RateLimiter(limit=10))
 
 
 def working_day(days_ahead: int) -> str:

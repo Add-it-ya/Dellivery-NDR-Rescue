@@ -19,7 +19,7 @@ from app.tms import TmsClient
 
 OWN_KEY = settings.tms_api_key.get_secret_value()
 
-_clients = {"own": TmsClient(settings.tms_base_url, OWN_KEY)}
+_clients = {"own": TmsClient(settings.tms_urls, OWN_KEY)}
 _lock = threading.Lock()
 
 
@@ -30,7 +30,7 @@ def client_for(account: str) -> TmsClient:
             with Session() as session:
                 saved = session.get_one(GuestAccount, account)
             key = cipher().decrypt(saved.encrypted_key).decode()
-            _clients[account] = TmsClient(settings.tms_base_url, key, account)
+            _clients[account] = TmsClient(settings.tms_urls, key, account)
         return _clients[account]
 
 
@@ -41,7 +41,7 @@ def client_for_key(api_key: str) -> TmsClient:
     account = "guest-" + hashlib.sha256(api_key.encode()).hexdigest()[:16]
     with _lock:
         if account not in _clients:
-            _clients[account] = TmsClient(settings.tms_base_url, api_key, account)
+            _clients[account] = TmsClient(settings.tms_urls, api_key, account)
         return _clients[account]
 
 
