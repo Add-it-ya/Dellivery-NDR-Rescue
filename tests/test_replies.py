@@ -26,6 +26,7 @@ KEYS_WITH = {
     "pincode": "ask_city bad_pincode not_served",
     "city old_city": "other_city",
     "address": "line_address",
+    "items name": "parcel_is",
     "": "hello stop_hint ask_address ask_house ask_landmark ask_pincode ask_other_pincode sunday too_far passed no_money_off bot unclear "
     "please_check is_this_right what_to_change done link_comes stopped thanks close_politely to_team saved_waiting "
     "other_language menu menu_yes menu_no menu_again menu_back menu_cash menu_team address_example",
@@ -47,6 +48,8 @@ EXAMPLE = {
     "old_city": "Hyderabad",
     "languages": LANGUAGES,
     "address": "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, 400013",
+    "name": "Lakshminarayanan",
+    "items": "Bluetooth Earbuds",
 }
 
 # The texts

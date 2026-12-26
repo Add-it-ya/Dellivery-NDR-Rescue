@@ -82,6 +82,7 @@ class FakeTms:
             "cod_amount": 399,
             "customer": {"name": customer, "phone": phone, "preferred_language": language},
             "address": address,
+            "items": [{"sku": "SKU8413", "name": "Kurta", "qty": 1}],
         }
         return awb
 

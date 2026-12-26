@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from app import accounts, chat
 from app.dates import IST
 from app.db import Session, utcnow
-from app.form import Day, Form
+from app.form import Address, Day, Form
 from app.main import app
 from app.models import AiRequest, Conversation, Event, Message, GuestAccount, TmsWrite
 from app.reader import AiCall
@@ -387,3 +387,108 @@ def test_only_the_house_number_changes(tms):
     talk, _ = begin(tms.add_parcel("DLV1", reason="ADDRESS_ISSUE", language="hi"))
     tell(talk, "पता गलत है। मकान नंबर 27, तिलक रोड, डाकघर के पास, पिनकोड 400028")
     assert "मकान नंबर 72, तिलक रोड" in tell(talk, "अरे 72 नंबर है, 27 नहीं")[0]
+
+
+# Found on 26 December, when we played the jury
+
+
+def test_a_stop_beside_an_insult_or_alone_counts_even_if_the_ai_misses_it(tms, monkeypatch):
+    missed = {
+        "bhenchod STOP": Form(manner="abusive", wants=["new_address"], language="hinglish"),
+        "Remove my number from your list": Form(wants=["person"]),
+        "unsubscribe me please": Form(manner="off_topic"),
+        "never contact me again": Form(),
+    }
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | missed)
+    for number, text in enumerate(missed):
+        talk, _ = begin(tms.add_parcel(f"DLV{number}", language="en", phone=f"90000001{number:02}"))
+        tell(talk, text)
+        assert tms.parcels[f"DLV{number}"]["opted_out"], text
+        assert tell(talk, "hello?") == []
+
+
+def test_a_wrong_number_and_a_wish_for_a_call_go_to_a_person(tms, monkeypatch):
+    texts = ["Wrong number, I am not this person", "my number is [PHONE1], call me", "mujhe call karo"]
+    misread = {text: Form(manner="off_topic") for text in texts}
+    misread["galat number hai"] = Form(wants=["who_are_you"], language="hinglish")
+    misread["call me when you come tomorrow evening"] = Form(
+        days=[Day(word="tomorrow", means="tomorrow", when="future")], slot="evening"
+    )
+    texts.append("galat number hai")
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | misread)
+    for number, text in enumerate(texts):
+        talk, _ = begin(tms.add_parcel(f"DLV{number}", language="en", phone=f"90000004{number:02}"))
+        said = tell(talk, text.replace("[PHONE1]", "nine eight seven six five four three two one zero"))
+        assert said[0] in (say("to_team", "en"), say("to_team", "hinglish")), text
+    talk, _ = begin(tms.add_parcel("DLV9", language="en", phone="9000000409"))
+    assert tell(talk, "don't call me") != [say("to_team", "en")]
+    assert "evening" in tell(talk, "call me when you come tomorrow evening")[0]
+
+
+def test_the_word_stop_in_another_sense_is_not_an_opt_out(tms, monkeypatch):
+    others = {
+        "[ADDRESS1], near the [LANDMARK1]": Form(  # what the AI sees of the first message below
+            wants=["new_address"], address=Address(line1="[ADDRESS1]", landmark="[LANDMARK1]")
+        ),
+        "please don't stop": Form(),
+        "You did not contact me before coming": Form(manner="abusive"),
+        "is my parcel at main stop?": Form(wants=["parcel_status"]),
+        "what the fuck, bring it tomorrow evening to main stop": Form(
+            days=[Day(word="tomorrow", means="tomorrow", when="future")], slot="evening", manner="abusive"
+        ),
+    }
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | others)
+    talk, _ = begin(tms.add_parcel("DLV1", "ADDRESS_ISSUE", language="en", phone="9000000201"))
+    assert tell(talk, "Flat 5, near the last stop") == [say("ask_pincode", "en")]
+    tell(talk, "please don't stop")
+    tell(talk, "You did not contact me before coming")
+    tell(talk, "is my parcel at main stop?")
+    tell(talk, "what the fuck, bring it tomorrow evening to main stop")
+    assert not tms.parcels["DLV1"]["opted_out"]
+
+
+def test_questions_that_the_ai_takes_for_something_else(tms, monkeypatch):
+    # What the AI really answered to these.
+    others = {
+        "who ordered this? what is inside?": Form(wants=["who_are_you", "parcel_status"]),
+        "I already paid online when I ordered!": Form(wants=["pay_online"]),
+        "I will pay online now": Form(wants=["pay_online"]),
+    }
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | others)
+    talk, _ = begin(tms.add_parcel("DLV1", "CUSTOMER_REFUSED", language="en", phone="9000000501", customer="Kavya Rao"))
+    assert "in the name of Kavya. Inside: Kurta." in tell(talk, "who ordered this? what is inside?")[0]
+    talk, _ = begin(tms.add_parcel("DLV2", "COD_NOT_READY", language="en", phone="9000000502"))
+    assert tell(talk, "I already paid online when I ordered!") == [say("to_team", "en")]
+    talk, _ = begin(tms.add_parcel("DLV3", "COD_NOT_READY", language="en", phone="9000000503"))
+    assert "Online payment" in tell(talk, "I will pay online now")[0]
+
+
+def test_strong_abuse_ends_politely_also_without_an_ai(tms):
+    for number, (text, lang) in enumerate(
+        [("madarchod", "hinglish"), ("fuck off", "en"), ("मादरचोद", "hi"), ("போடா நாயே", "ta")]
+    ):
+        talk, _ = begin(tms.add_parcel(f"DLV{number}", language=lang, phone=f"90000003{number:02}"))
+        assert tell(talk, text) == [say("close_politely", lang)]
+        assert tell(talk, text) == []  # only once
+
+
+def test_an_insult_that_the_ai_misses_ends_politely_too(tms, monkeypatch):
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | {"no no, fuck this": Form(answer="no")})
+    talk, _ = begin(tms.add_parcel("DLV1", language="en", phone="9000000601"))
+    assert tell(talk, "no no, fuck this") == [say("close_politely", "en")]
+
+
+def test_who_knows_not_who_ordered_it_but_wants_it_gone_is_not_asked_again(tms, monkeypatch):
+    refusal = {"no idea who ordered this, take it back": Form(wants=["return"])}
+    monkeypatch.setattr(FakeReader, "knows", FakeReader.knows | refusal)
+    talk, _ = begin(tms.add_parcel("DLV1", "CUSTOMER_REFUSED", language="en", phone="9000000602"))
+    tell(talk, "no")
+    assert tell(talk, "no idea who ordered this, take it back") == [say("returned", "en", brand="Wakefit")]
+
+
+def test_the_name_goes_to_the_customer_but_never_to_the_ai(tms):
+    awb = tms.add_parcel("DLV1", "CUSTOMER_REFUSED", "Customer says not ordered", "en", customer="Kavya Sharma")
+    talk, first = begin(awb)
+    assert "in the name of Kavya. Inside: Kurta." in first[0] and "Sharma" not in first[0]
+    tell(talk, "Kavya is my sister, I have no idea what she wants")
+    assert not any("Kavya" in text for text in chat.reader.asked_about)

@@ -154,3 +154,45 @@ def test_the_real_text_comes_back():
 )  # fmt: skip
 def test_language(text, language):
     assert detect_language(text) == language
+
+
+# Found on 26 December, when we played the jury
+
+
+@pytest.mark.parametrize(
+    "text, shown",
+    [
+        ("my number is nine eight seven six five four three two one zero", "my number is [PHONE1]"),
+        ("nau aath saat chhe paanch chaar teen do ek shunya pe call karo", "[PHONE1] pe call karo"),
+        ("nine double eight seven six five four three two one", "[PHONE1]"),
+        ("नौ आठ सात छह पाँच चार तीन दो एक शून्य", "[PHONE1]"),
+        ("ஒன்பது எட்டு ஏழு ஆறு ஐந்து நான்கு மூன்று இரண்டு ஒன்று பூஜ்யம்", "[PHONE1]"),
+        ("pincode is four zero zero zero five zero", "pincode is [PINCODE1]"),
+        ("ek do teen din baad aana", "ek do teen din baad aana"),
+    ],
+)
+def test_a_number_in_words_is_hidden_too(text, shown):
+    assert mask(text).text == shown
+
+
+def test_a_pincode_in_words_comes_back_in_digits():
+    assert mask("four zero zero zero five zero").hidden == {"[PINCODE1]": "400050"}
+
+
+def test_the_ai_can_see_that_a_customer_swears():
+    for text in [
+        "madarchod",
+        "bhenchod STOP",
+        "fuck off",
+        "you bastards",
+        "मादरचोद",
+        "भोसड़ी के",
+        "போடா நாயே",
+        "poda loosu payale",
+    ]:
+        assert mask(text).text == text
+
+
+def test_no_word_is_both_an_insult_and_a_name_in_the_client_data():
+    names = {part.lower() for event in read("ndr_events.jsonl") for part in event["customer"]["name"].split()}
+    assert not [name for name in names if rules.read_roughly(name, mask(name)).manner == "abusive"]

@@ -3,7 +3,7 @@
 import pytest
 
 from app.masking import mask
-from app.rules import corrected_number, number_in, read_roughly, read_simple, says_stop, way_to_pay
+from app.rules import MENTIONS, mentions, corrected_number, number_in, read_roughly, read_simple, says_stop, way_to_pay
 
 
 @pytest.mark.parametrize(
@@ -107,6 +107,8 @@ def test_yes_but_is_not_a_yes(text):
         ("मला मेसेज पाठवू नका", True), ("আর মেসেজ পাঠাবেন না", True),
         ("stop wasting my time", False), ("pagal ho kya, baar baar message kyun", False), ("bus stop ke paas", False), ("opposite the bus stop", False),
         ("મને મેસેજ મળ્યો", False), ("dont stop the delivery", False),
+        ("please don’t stop", False), ("bring it to the last stop", False), ("you call non-stop!", False),
+        ("please stop.", True), ("bus stop ke paas nahi aana, STOP", True),
     ],
 )  # fmt: skip
 def test_only_a_real_stop_is_a_stop(text, stop):
@@ -144,3 +146,21 @@ def test_a_corrected_house_number_keeps_the_street(text, line1):
 )  # fmt: skip
 def test_which_way_to_pay_is_left(text, way):
     assert way_to_pay(text) == way
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("Wrong number, I am not this person", "person"), ("galat number hai bhai", "person"), ("call me", "person"),
+        ("don't call me", None), ("my number is wrong in your app", None),
+        ("who ordered this? what's inside?", "parcel_details"), ("what is it?", "parcel_details"),
+        ("kisne order kiya hai ye", "parcel_details"), ("ये किसने मँगाया?", "parcel_details"), ("யார் ஆர்டர் செய்தது?", "parcel_details"),
+        ("I ordered this", None), ("what time is it coming", None),
+        ("I already paid online when I ordered!", "already_paid"), ("मैंने तो पहले ही पैसे दे दिए थे", "already_paid"),
+        ("paise toh order karte time hi de diye the", "already_paid"), ("payment ho gaya hai", "already_paid"),
+        ("I will pay online now", None), ("I have not paid yet", None), ("payment kaise karu", None),
+        ("paise maine bhai ko de diye hain, kal aa jao", None),
+    ],
+)  # fmt: skip
+def test_what_the_ai_has_no_word_for_or_often_misses(text, want):
+    assert [each for each in MENTIONS if mentions(text, each)] == ([want] if want else [])

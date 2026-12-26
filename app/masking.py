@@ -64,6 +64,17 @@ NOT_A_NAME = set(
 )
 SKIPPED_AFTER_LANDMARK = set("is the a an hai my mera है".split())
 
+# "nine eight double seven": a phone number or a pincode in words. We write it in digits, so it is hidden like one.
+DIGIT_WORDS = {
+    "0": "zero shunya शून्य பூஜ்யம் poojyam", "1": "one ek एक ஒன்று onnu", "2": "two do दो இரண்டு rendu",
+    "3": "three teen तीन மூன்று moonu", "4": "four char chaar चार நான்கு naalu", "5": "five paanch panch पांच पाँच ஐந்து anju",
+    "6": "six che chhe chhah छह छः छे ஆறு aaru", "7": "seven saat सात ஏழு ezhu", "8": "eight aath आठ எட்டு ettu",
+    "9": "nine nau नौ ஒன்பது onbadhu ombodhu",
+}  # fmt: skip
+DIGITS = {word: digit for digit, words in DIGIT_WORDS.items() for word in words.split()}
+ONE_DIGIT = f"(?:(?:double |triple )?(?:{'|'.join(DIGITS)}))"
+SPOKEN_NUMBER = re.compile(rf"(?<!\S)(?:{ONE_DIGIT}[\s,-]+){{4,}}{ONE_DIGIT}(?![^\s.,!?।])", re.IGNORECASE)
+
 PATTERNS = [
     ("EMAIL", r"\S+@\S+|https?://\S+|www\.\S+"),  # UPI ids look like email addresses
     ("PHONE", r"(?<!\d)(?:\+?91[\s-]{0,2}|0)?[6-9](?:[\s-]?\d){9}(?!\d)"),
@@ -113,6 +124,7 @@ class Word:
 
 def mask(text: str) -> Masked:
     text = DAY_AND_WORD.sub(_with_the_right_month, text.translate(NATIVE_DIGITS))
+    text = SPOKEN_NUMBER.sub(_in_digits, text)
     hidden, count = {}, Counter()
 
     def hide(kind: str, original: str) -> str:
@@ -135,6 +147,16 @@ def mask(text: str) -> Masked:
         shown += [text[copied_until:start], " ".join(correct) if all(correct) else hide(kind, text[start:end])]
         copied_until = end
     return Masked("".join(shown) + text[copied_until:], hidden)
+
+
+def _in_digits(found: re.Match) -> str:
+    digits, times = "", 1
+    for word in re.split(r"[\s,-]+", found.group().lower()):
+        if word in ("double", "triple"):
+            times = 2 if word == "double" else 3
+        else:
+            digits, times = digits + DIGITS[word] * times, 1
+    return digits
 
 
 def _with_the_right_month(found: re.Match) -> str:

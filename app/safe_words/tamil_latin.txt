@@ -43,3 +43,6 @@ viyazhakizhamai nyayitrukizhamai kalichu kazhichu kazhithu venalum eppa amanga s
 maathanum varanum varamudiyuma irundha kidaikala kidaikkala vaangitten edukkala varamatten matten maaten sollidunga koopidatheenga pannuren varren
 vareenga ille thappa
 venam mudiyathu mudiyaadhu
+
+# insults, so that the AI can see that a customer is angry
+poda podi podaa loosu loosuu payale payalae payaluga otha thevidiya thevdiya punda naaye naayae

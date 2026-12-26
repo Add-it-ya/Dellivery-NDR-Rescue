@@ -36,11 +36,14 @@ Want = Literal[
     "pay_cash",
     "return",  # does not want the parcel, or never ordered it
     "stop_messages",  # wants no more messages from us
-    "person",  # wants to talk to a human
+    "person",  # wants to talk to a human, or is not the customer at all
     "money_off",  # asks for a discount, a refund, cashback or something free
     "parcel_status",  # asks where the parcel is
+    "parcel_details",  # asks what is inside, who ordered it or whose name is on it
+    "already_paid",  # says that they have paid for it
     "who_are_you",  # asks who we are, or whether this is a bot
 ]
+ONLY_QUESTIONS = {"money_off", "parcel_status", "parcel_details", "already_paid", "who_are_you"}  # they change nothing
 
 
 class Part(BaseModel):

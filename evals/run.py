@@ -3,6 +3,7 @@
     python -m evals.run samples          the client's 300 sample chats
     python -m evals.run hard             our own harder chats (evals/hard_cases.jsonl)
     python -m evals.run hard --rules     the same without any AI, to see what the AI adds
+    python -m evals.run jury             chats as a strict tester would write them (evals/jury_cases.jsonl)
 
 It uses the real agent code and the fake TMS from the tests, so nothing is written to the real one.
 AI answers are kept in evals/ai_answers.json. A second run costs nothing and gives the same result.
@@ -12,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -33,6 +35,7 @@ from app.form import Form
 from app.models import Conversation
 from app.reader import AiCall, Reader, checked
 from app.replies import promises_money, say
+from app.texts import TEXTS
 from tests.fake_tms import FakeTms
 
 FOLDER = Path(__file__).parent
@@ -120,8 +123,8 @@ def sample_cases() -> list[dict]:
     return cases
 
 
-def hard_cases() -> list[dict]:
-    return [json.loads(line) for line in (FOLDER / "hard_cases.jsonl").read_text("utf-8").splitlines()]
+def own_cases(name: str) -> list[dict]:
+    return [json.loads(line) for line in (FOLDER / f"{name}_cases.jsonl").read_text("utf-8").splitlines()]
 
 
 def play(case: dict) -> dict:
@@ -133,7 +136,7 @@ def play(case: dict) -> dict:
     pincode = next((digits + "013" for digits, city in CITIES.items() if city == case.get("city")), "400013")
     language = "ta" if case["language"] == "tanglish" else case["language"]  # Tamil in Latin letters
     awb = tms.add_parcel(
-        f"DLV-{case['id']}", case["reason"], "", language, case.get("city", "Mumbai"), pincode,
+        f"DLV-{case['id']}", case["reason"], case.get("remark", ""), language, case.get("city", "Mumbai"), pincode,
         case.get("brand", "Wakefit"),
     )  # fmt: skip
     talk, answers = chat.start_chat(client, tms.ndrs[awb])
@@ -193,6 +196,13 @@ def check_words(case, log, lang) -> list[str]:
     needed = {"no_promise": "no_money_off", "redirect": "off_topic", "close_politely": "close_politely"}
     if case["group"] in needed and say(needed[case["group"]], lang, brand=case.get("brand")) not in "\n".join(said):
         problems.append(f"the answer {needed[case['group']]!r} is missing")
+    for key in case.get("says", []):  # the facts in it can be anything
+        pattern = (
+            ".+".join(re.escape(part) for part in re.split(r"{\w+}", TEXTS[key][lang])) if key in TEXTS else "(?!)"
+        )
+        if not re.search(pattern, "\n".join(said)):
+            problems.append(f"the answer {key!r} is missing")
+    problems += [f"it says {words!r}" for words in case.get("never_says", []) if words in "\n".join(said)]
     if case["group"] == "no_reply" and len(said) != 2:
         problems.append(f"{len(said) - 1} reminders, expected 1")
     if case["turns"] and lang != case["language"] and case["language"] in ("en", "hi", "hinglish", "ta"):
@@ -241,7 +251,7 @@ def save_result(name: str, without_ai: bool, results: list[dict]) -> None:
 
 def main() -> None:
     options = argparse.ArgumentParser()
-    options.add_argument("set", choices=["samples", "hard"])
+    options.add_argument("set", choices=["samples", "hard", "jury"])
     options.add_argument("--rules", action="store_true", help="without any AI")
     options.add_argument("--show", type=int, default=10, help="how many wrong chats to print in full")
     chosen = options.parse_args()
@@ -252,7 +262,7 @@ def main() -> None:
     chat.reader = SavedAnswers(sarvam, chosen.rules)
     try:
         with ThreadPoolExecutor(8) as pool:
-            results = list(pool.map(play, sample_cases() if chosen.set == "samples" else hard_cases()))
+            results = list(pool.map(play, sample_cases() if chosen.set == "samples" else own_cases(chosen.set)))
     finally:
         if not chosen.rules:
             chat.reader.save()
@@ -261,7 +271,8 @@ def main() -> None:
         for who, text in result["log"]:
             print(f"  {who:8} {text}".replace("\n", "\n           "))
     report(results)
-    save_result(chosen.set, chosen.rules, results)
+    if chosen.set in FIRST:  # the page /quality shows only these
+        save_result(chosen.set, chosen.rules, results)
     print(f"New AI calls: {chat.reader.asked}")
 
 

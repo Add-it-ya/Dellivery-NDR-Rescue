@@ -10,11 +10,13 @@ missing. When nothing is missing, show the whole wish. Only a yes to that is sav
 from datetime import date, datetime
 
 from app.dates import allowed_days, open_slots, plan_delivery
-from app.form import Address, Asked, Day, Form
+from app.form import ONLY_QUESTIONS, Address, Asked, Day, Form
 from app.masking import has_landmark
 from app.questions import ask, ask_with_numbers, may_ask, next_question, saved_so_far, summary
+from app.replies import promises_money
 from app.state import BrandSettings, Say, State, Step, Wish, Write
 
+NOT_ORDERED = "Customer says not ordered"  # a remark of the courier
 MAX_MISSES = 3  # the third time we get nowhere, or get a pincode we cannot use, a person takes over
 
 # The first 3 digits of a pincode name the area. These are the client's ten cities.
@@ -56,6 +58,7 @@ def start(ndr: dict, now: datetime, shipment: dict | None = None, brand: BrandSe
         return Step(state, [("hello", {}), ("status", {})] + question + [("stop_hint", {})])
     # The courier's remark can tell us which part is wrong. Then we keep the other parts, so the
     # customer does not have to type them again.
+    whose = []
     match reason, ndr.get("courier_remark"):
         case "ADDRESS_ISSUE", "Pincode mismatch":
             text, state.asked, state.landmark_asked = "open_address_pincode", "pincode", True
@@ -66,9 +69,9 @@ def start(ndr: dict, now: datetime, shipment: dict | None = None, brand: BrandSe
         case "ADDRESS_ISSUE", "Could not locate, landmark needed":
             text, state.asked = "open_address_landmark", "landmark"
             state.wish.address = Address(line1=old["line1"], city=old["city"], pincode=old["pincode"])
-        case "CUSTOMER_REFUSED", "Customer says not ordered":
-            text = "open_not_ordered"
-    return Step(state, [(text, {}), ("stop_hint", {})])
+        case "CUSTOMER_REFUSED", remark if remark == NOT_ORDERED:
+            text, whose = "open_not_ordered", _whose_parcel(ndr)
+    return Step(state, [(text, {})] + whose + [("stop_hint", {})])
 
 
 def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | None = None) -> Step:
@@ -78,20 +81,22 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
         return _stop(state, form, now)
     if "person" in form.wants:
         return _to_team(state, "to_team")
+    if "already_paid" in form.wants and not state.paid_online:
+        return _to_team(state, "to_team")  # the TMS still wants cash, and nobody may ask for the money twice
     if form.language == "other":
         return _to_team(state, "other_language" if len(state.brand.languages) == 4 else "to_team")
-    if form.manner == "abusive" and form.answer != "yes" and not _wants_something(form) and not _info(state, form):
+    if form.manner == "abusive" and form.answer != "yes" and not _wants_something(form) and not _info(state, form, ndr):
         return _close(state)
 
     fits = _take_answer(state, form.answer)
     notes = _take_wishes(state, form, ndr, now, served)
     changed = state.wish != before.wish
-    if state.returned and changed:
+    if state.returned and (changed or "delivery" in form.wants):
         return _to_team(state, "to_team")  # the parcel is on its way back, and only a person can stop that
     if state.paid_online and "pay_cash" in form.wants:
         return _to_team(state, "to_team")  # the TMS cannot switch back to cash
 
-    say = _info(state, form)
+    say = _info(state, form, ndr)
     if left := _left_to_desk(state):
         return Step(state, say + (left if not before.with_team else []))
     say += notes
@@ -100,7 +105,10 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if before.asked == "pincode" and before.not_served and form.answer == "no" and not changed:
         return _to_team(state, "to_team")  # there is no other address, so the agent cannot help
     if before.asked in ("confirm", "confirm_return") and not changed and "money_off" not in form.wants:
-        if form.answer == "yes":
+        # "My brother ordered it, but no, we don't want it" repeats the wish, and we do not argue. With a question
+        # beside it, such as "who ordered it?", they have not decided yet.
+        insists = before.asked == "confirm_return" and set(form.wants) == {"return"}
+        if form.answer == "yes" or insists:
             return _save(state, now)
         # "No, I mean Saturday", when we said Saturday, is not a no. Then we ask once more.
         same_again = form.slot or any(day.is_wanted for day in form.days)
@@ -109,6 +117,9 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
             return Step(state, say + ask(state, "change", now))
 
     question = next_question(state)
+    told = "parcel_details" in form.wants or ndr.get("courier_remark") == NOT_ORDERED
+    if question == "confirm_return" != before.asked and not told:
+        say += _whose_parcel(ndr)  # the last chance to notice that somebody at home wants it
     if before.asked == "day" and form.answer == "no" and not changed:
         question = "deliver_or_return"  # no day suits them, so maybe they do not want the parcel
         if not may_ask(state, question):
@@ -190,20 +201,30 @@ def no_answer(state: State, now: datetime) -> Step:
 
 
 def _wants_something(form: Form) -> bool:
-    only_questions = {"money_off", "parcel_status", "who_are_you"}
-    return bool(form.days or form.slot or form.address != Address() or set(form.wants) - only_questions)
+    return bool(form.days or form.slot or form.address != Address() or set(form.wants) - ONLY_QUESTIONS)
 
 
-def _info(state: State, form: Form) -> list[Say]:
+def _info(state: State, form: Form, ndr: dict) -> list[Say]:
     """Answers to questions that change nothing."""
     say = []
     if "who_are_you" in form.wants:
         say.append(("bot", {}))
     if "parcel_status" in form.wants:
         say += saved_so_far(state) or [("status", {})]
+    if "parcel_details" in form.wants:
+        say += _whose_parcel(ndr)
     if "money_off" in form.wants:
         say.append(("no_money_off", {}))
     return say
+
+
+def _whose_parcel(ndr: dict) -> list[Say]:
+    """The first name on the parcel and what is inside, so that a family can find out who ordered it."""
+    name = ndr.get("customer", {}).get("name", "").split()
+    items = ", ".join(item["name"] for item in ndr.get("items") or [])
+    if not name or not items or promises_money(items):  # "Sugar Free Gum" must not look like a promise
+        return []
+    return [("parcel_is", {"name": name[0], "items": items})]
 
 
 def _take_answer(state: State, answer: str) -> bool:

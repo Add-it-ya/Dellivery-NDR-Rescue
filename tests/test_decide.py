@@ -524,9 +524,11 @@ def test_thousands_of_random_chats_never_break_a_rule():
                 ),
                 "manner": luck.choice(["normal", "normal", "abusive", "off_topic"]),
             }
-            talk.hears(*[want for want in wants if luck.random() < 0.08], served=luck.random() < 0.9, **form)
+            wanted = [want for want in wants if luck.random() < 0.08]
+            talk.hears(*wanted, served=luck.random() < 0.9, **form)
             if len(talk.saved) > saved:  # something was saved, so there was a yes to exactly this wish
-                assert form["answer"] == "yes" and asked in ("confirm", "confirm_return")
+                insists = asked == "confirm_return" and wanted == ["return"]  # they asked for the return twice
+                assert form["answer"] == "yes" and asked in ("confirm", "confirm_return") or insists
                 new = dict(talk.saved[saved:])
                 if "reattempt" in new:
                     day = date.fromisoformat(new["reattempt"]["date"])
@@ -580,3 +582,83 @@ def test_an_address_in_two_messages_is_put_together():
     assert talk.state.wish.address.line1 == "flat 803, Silver Oak, Lake Lane"
     talk.hears("new_address", address=Address(line1="House 9, Palm Street"))  # a complete new line takes its place
     assert talk.state.wish.address.line1 == "House 9, Palm Street"
+
+
+# Found on 26 December, when we played the jury
+
+
+def talk_with_details(remark="Refused at door", items="Kurta", reason="CUSTOMER_REFUSED"):
+    talk = Talk.__new__(Talk)
+    address = {"line1": "108, Civil Lines", "city": "Mumbai", "pincode": "400013"}
+    talk.ndr = {
+        "reason_code": reason, "courier_remark": remark, "payment_mode": "COD", "address": address,
+        "customer": {"name": "Kavya Sharma"}, "items": [{"name": items}],
+    }  # fmt: skip
+    talk.now, talk.errors, talk.saved = NOW, {}, []
+    step = start(talk.ndr, NOW)
+    talk.state, talk.facts, talk.said = step.state, dict(step.say), [text for text, _ in step.say]
+    return talk
+
+
+def test_whoever_did_not_order_it_hears_the_name_and_the_item():
+    talk = talk_with_details("Customer says not ordered")
+    assert talk.said == ["open_not_ordered", "parcel_is", "stop_hint"]
+    assert talk.facts["parcel_is"] == {"name": "Kavya", "items": "Kurta"}  # never the family name
+    assert talk.hears(answer="no") == ["confirm_return"]  # they have just read it
+
+
+def test_the_name_comes_once_before_a_return_and_again_only_on_request():
+    talk = talk_with_details()
+    assert "parcel_is" not in talk.said
+    assert talk.hears("return") == ["parcel_is", "confirm_return"]
+    assert talk.hears() == ["unclear", "confirm_return"]
+    assert talk.hears("parcel_details") == ["parcel_is", "confirm_return"]
+    assert talk.saved == []
+
+
+def test_an_item_that_sounds_like_a_promise_is_not_named():
+    assert talk_with_details("Customer says not ordered", items="Sugar Free Gum").said == [
+        "open_not_ordered",
+        "stop_hint",
+    ]
+
+
+def test_who_insists_on_the_return_gets_it():
+    talk = Talk("CUSTOMER_REFUSED", "Customer says not ordered")
+    talk.hears("return")
+    assert talk.hears("return", answer="no") == ["returned"]  # "my brother ordered it, but no, take it back"
+    assert [action for action, _ in talk.saved] == ["rto"]
+
+
+def test_a_question_beside_it_is_not_insisting():
+    talk = Talk("CUSTOMER_REFUSED")
+    talk.hears("return")
+    talk.hears("return", "parcel_details")  # "I did not order it, so who did?"
+    assert talk.saved == [] and talk.state.asked == "confirm_return"
+
+
+def test_no_and_a_delivery_do_not_send_it_back():
+    talk = Talk("CUSTOMER_REFUSED")
+    talk.hears("return")
+    talk.hears("return", "delivery", answer="no")
+    assert talk.saved == []
+
+
+def test_who_wants_it_after_the_return_gets_a_person():
+    talk = Talk("CUSTOMER_REFUSED")
+    talk.hears("return")
+    talk.hears(answer="yes")
+    assert talk.hears("delivery") == ["to_team"]
+
+
+def test_nobody_pays_twice():
+    talk = Talk("COD_NOT_READY")
+    assert talk.hears("already_paid", "pay_online") == ["to_team"]
+    assert talk.saved == []
+
+
+def test_already_paid_is_fine_once_the_tms_knows_it():
+    talk = Talk("COD_NOT_READY")
+    talk.hears("pay_online")
+    talk.hears(answer="yes")
+    assert talk.hears("already_paid", days=TOMORROW, slot="evening")[0] == "please_check"

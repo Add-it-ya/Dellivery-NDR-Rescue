@@ -41,7 +41,8 @@ PHRASES = {
         "stop messag", "stop sending", "stop texting", "dont message", "unsubscribe", "opt out", "message mat",
         "msg mat", "message band", "msg band", "message bhejna band", "bhejna band", "do not message", "dont text",
         "do not text", "dont send me message", "no more message", "message nahi chahiye", "msg nahi chahiye",
-        "मैसेज मत", "मैसेज बंद", "मैसेज भेजना बंद", "मैसेज नहीं चाहिए", "संदेश मत", "மெசேஜ் அனுப்பாதீ", "மெசேஜ் அனுப்ப வேண்டாம்",
+        "do not contact me", "dont contact me", "never contact me again", "remove my number", "delete my number",
+        "message pannadh", "msg pannadh", "message pannath", "message panna vendam", "மெசேஜ் பண்ணாதீ", "मैसेज मत", "मैसेज बंद", "मैसेज भेजना बंद", "मैसेज नहीं चाहिए", "संदेश मत", "மெசேஜ் அனுப்பாதீ", "மெசேஜ் அனுப்ப வேண்டாம்",
         "மெசேஜ் வேண்டாம்", "message anuppadh", "message anupadh", "message vendam", "message venda",
     ),
     "return": (
@@ -62,10 +63,19 @@ PHRASES = {
         "बात करनी", "बात कराओ", "மனிதர", "பேச வேண்டும்",
     ),
 }  # fmt: skip
+SWEARING = (
+    "fuck", "bastard", "asshole", "bullshit", "madarchod", "maderchod", "bhenchod", "behenchod", "bhnchod", "chutiy", "bhosdi",
+    "bhosadi", "gandu", "harami", "haramkhor", "haramza", "मादरचोद", "बहनचोद", "भेनचोद", "चूतिय", "भोसड़ी", "हराम", "भाड़ में",
+    "நாயே", "போடா", "லூசு", "தேவிடியா", "loosu", "thevidiya",
+)  # fmt: skip
 ABUSE = (
     "idiot", "useless", "stupid", "worst", "go to hell", "wasting my time", "bekaar", "bekar", "pagal", "dimaag mat",
     "dimag mat", "pareshan mat", "बेकार", "पागल", "परेशान मत", "दिमाग", "பயனற்ற", "தொல்லை", "முட்டாள்",
+    *SWEARING,
 )  # fmt: skip
+
+# "The last stop", "please don't stop": after these words, "stop" is no opt-out.
+OTHER_STOPS = set("bus metro auto train last next first the dont not never cant non-".split())
 
 # "No more messages" in languages that we do not speak: the word for message, and one of the words for "do not send".
 STOP_ELSEWHERE = {
@@ -83,6 +93,24 @@ BUT = set(
 AGREED = (
     "no problem", "no issue", "no worries", "koi baat nahi", "thats the one", "thats it", "that works", "go ahead",
 )  # fmt: skip
+
+# The AI has no word for the last two, and often takes the first one for something else. Teaching it more words made it
+# read older chats worse (135 of 140 right instead of 139), so we look for these ourselves.
+MENTIONS = {
+    "person": re.compile(  # we have the wrong person, or they want a call
+        r"\bwrong (?:number|person)\b|\bgalat number hai\b|(?<!not )(?<!dont )(?<!don't )\bcall me\b"
+        r"|\bmujhe (?:call|phone) (?:karo|kijiye|kar)"
+    ),
+    "parcel_details": re.compile(  # what is inside, or who ordered it?
+        r"\bwho (?:has )?ordered\b|\bwhose (?:name|parcel|order)|\bwhat(?:'?s| is) (?:inside|in it|in this|in the parcel|it)\b"
+        r"|\bkis ?ne (?:\S+ )?(?:order|manga)|\bkiske naam|\bkya hai (?:is|iss) ?(?:me|mein|parcel)"
+        r"|किसने|किसके नाम|யார் ஆர்டர்|யார் பெயர|\byaar order"
+    ),
+    "already_paid": re.compile(  # but not "I gave the money to my brother"
+        r"\balready paid\b|\bpaid already\b|\bhave paid\b|\bpayment (?:already |pehle hi )?(?:ho gaya|kar diya|ho chuka)"
+        r"|\bpaise\b(?:\s+\S+){0,6}?(?<! ko)\s+de diye\b|पैसे (?:\S+ ){0,6}दे दिए|पेमेंट (?:कर दिया|हो गया)|ஏற்கனவே பணம்"
+    ),
+}
 
 # "Cash nahi hai, UPI se kar du?": what do they have, and what not? See way_to_pay.
 CASH = set("cash nakad नकद कैश பணம் கேஷ் panam".split())
@@ -142,12 +170,22 @@ def read_simple(text: str, asked: str) -> Form | None:
 
 def says_stop(text: str) -> bool:
     """Does the message really ask for no more messages? "Stop wasting my time" does not."""
-    plain = " " + " ".join(words_of(text)).replace("'", "")
+    simple = text.lower().replace("’", "").replace("'", "")
+    plain = " " + " ".join(words_of(simple))
     return (
-        re.search(r"(?<!bus )\bstop\s*(?:[^\w\s]|$)", text.lower()) is not None
+        any(before not in OTHER_STOPS for before in re.findall(r"(\S*)\s*\bstop\s*(?:[^\w\s]|$)", simple))
         or any(f" {start}" in plain for start in PHRASES["stop_messages"])
         or any(word in text and any(no in text for no in never) for word, never in STOP_ELSEWHERE.items())
     )
+
+
+def mentions(text: str, want: str) -> bool:
+    return MENTIONS[want].search(text.lower().replace("’", "'")) is not None
+
+
+def swears(text: str) -> bool:
+    plain = " " + " ".join(words_of(text))
+    return any(f" {start}" in plain for start in SWEARING)
 
 
 def way_to_pay(text: str) -> str | None:

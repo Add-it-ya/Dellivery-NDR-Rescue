@@ -129,3 +129,8 @@ def test_every_example_in_the_instructions_fits_the_form():
 def test_the_services_want_every_field_listed():
     schema = strict_schema()
     assert set(schema["required"]) == set(Form.model_fields)
+
+
+def test_the_ai_can_only_choose_wishes_that_its_instructions_explain():
+    wants = strict_schema()["properties"]["wants"]["items"]["enum"]
+    assert len(wants) == 11 and all(f"\n- {want}: " in INSTRUCTIONS for want in wants)

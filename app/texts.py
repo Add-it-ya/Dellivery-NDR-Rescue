@@ -198,6 +198,12 @@ TEXTS: dict[str, dict[Language, str]] = {
         "hinglish": "Aapka {brand} parcel humari local team ke paas hai. Pichhli baar delivery nahi ho paayi.",
         "ta": "உங்கள் {brand} பார்சல் எங்கள் உள்ளூர் குழுவிடம் உள்ளது. கடந்த முறை டெலிவரி செய்ய முடியவில்லை.",
     },
+    "parcel_is": {
+        "en": "The parcel is in the name of {name}. Inside: {items}.",
+        "hi": "यह पार्सल {name} के नाम पर है। इसमें है: {items}।",
+        "hinglish": "Yeh parcel {name} ke naam par hai. Ismein hai: {items}.",
+        "ta": "இந்தப் பார்சல் {name} என்ற பெயரில் உள்ளது. உள்ளே இருப்பது: {items}.",
+    },
     "off_topic": {
         "en": "I can only help with your {brand} parcel.",
         "hi": "हम यहाँ सिर्फ़ आपके {brand} पार्सल से जुड़ी मदद कर सकते हैं।",

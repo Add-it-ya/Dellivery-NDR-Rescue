@@ -187,6 +187,7 @@ We play whole chats and look at the result in the TMS: the right change, exactly
 |---|---|---|
 | The client's 300 sample chats | 291 | 300 |
 | Our 140 harder chats ([evals/hard_cases.jsonl](evals/hard_cases.jsonl)) | **93 (66%)** | 139 (99%) |
+| 77 chats written as a strict tester would, played on 26 December ([evals/jury_cases.jsonl](evals/jury_cases.jsonl)) | **56 (73%)** | 76 (99%) |
 | The same without any AI: samples / harder chats | 282 / not measured | 282 / 107 |
 | 40 single messages kept aside, read by the AI, run once at the end | | 35 (88%) |
 
@@ -204,6 +205,7 @@ Repeat the tests without a key and without cost, because the AI answers are save
 python -m evals.run samples
 python -m evals.run hard
 python -m evals.run hard --rules
+python -m evals.run jury
 ```
 
 Each run also writes its numbers into `app/eval_results.json`, and the page [Quality](https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app/quality) shows them by language and by outcome. The file holds no text of a chat.
@@ -212,6 +214,9 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 
 ## Known limits
 
+- One of the 77 chats of 26 December still fails: a message with pieces of program code around "tomorrow evening". The agent takes a piece of it for an address and asks for the pincode. Nothing wrong is saved. After the first run we wrote 13 more chats against our own fixes, for example "don't send it back". They are in the same file and marked, and they do not count in the table.
+- If a customer says that they did not order the parcel, or asks whose it is, the agent names the first name and the item. So everybody who holds that phone can read them. Without it, a family cannot find out who ordered it. The family name, the address and the phone number are not shown.
+- A phone number is hidden before the AI sees it, also when it is written in words ("nine eight double seven"). Half in digits and half in words is not recognised as one number.
 - One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
 - A small town that is not on our list may be asked for twice.
 - The settings of a brand cannot say "book only after the desk agrees". They can only take away address changes, online payment and returns.
@@ -272,5 +277,6 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
 | 26 Dec | Found that the sandbox makes no parcels and accepts no changes, and wrote the way around it. Wrote the six customers to play, with their tests, and played each one with the real AI | Had the idea of the six customers. Approved the fix before it was published |
 | 26 Dec | Wrote ARCHITECTURE.md from the code, followed the setup steps in a fresh copy, and shortened the discovery note to two pages | Approved it before it was published |
+| 26 Dec | Played the customer and a strict tester with 90 new chats, found 21 misses in the first 77, and fixed 20. The worst: "STOP" after a swear word was not an opt-out | Asked for these tests, and whether the agent says in whose name the parcel is. Approved it before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

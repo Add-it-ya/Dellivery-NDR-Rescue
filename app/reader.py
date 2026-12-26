@@ -47,6 +47,9 @@ SETTINGS = {
 MARKS = {"line1": "ADDRESS", "landmark": "LANDMARK|ADDRESS", "city": "CITY", "pincode": "PINCODE|NUMBER"}
 ASKED_FOR = {"address": ["line1"], "pincode": ["pincode", "landmark"], "landmark": ["landmark"], "city": ["city"]}
 
+# Our word lists find these two wishes (rules.MENTIONS). The AI does not know them.
+OUR_OWN = {"parcel_details", "already_paid"}
+
 # The AI writes the fields in this order. Copying words first helps it to judge the message afterwards.
 WRITING_ORDER = ["days", "slot_word", "slot", "address", "manner", "wants", "answer", "language"]
 
@@ -153,6 +156,8 @@ def strict_schema() -> dict:
     schema["properties"] = {name: schema["properties"][name] for name in WRITING_ORDER}
     for part in (schema, *schema["$defs"].values()):
         part["required"] = list(part["properties"])
+    wants = schema["properties"]["wants"]["items"]
+    wants["enum"] = [want for want in wants["enum"] if want not in OUR_OWN]
     return schema
 
 

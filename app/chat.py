@@ -21,7 +21,7 @@ from app.config import settings
 from app.dates import delivery_times, find_slot, now_ist
 from app.db import Session, utcnow
 from app.decide import after_saving, decide, digits_of, no_answer, pick, start
-from app.form import Form, Slot
+from app.form import ONLY_QUESTIONS, Address, Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
@@ -354,8 +354,21 @@ def _correct(form: Form, text: str, state: State) -> None:
     unlikely = form.manner == "abusive" or "delivery" in form.wants
     if "stop_messages" in form.wants and unlikely and not rules.says_stop(text):
         form.wants.remove("stop_messages")
-    if form.manner == "off_topic" and rules.says_stop(text):  # "unsubscribe me"
+    if rules.swears(text):
+        form.manner = "abusive"
+    # "Unsubscribe me", or a STOP after an insult: the AI can miss it. If it found something else instead, as in "drop it
+    # at the last stop", the word can mean something else.
+    place_or_time = form.days or form.slot or form.address != Address()
+    missed = not place_or_time and (form.manner != "normal" or not set(form.wants) - {"person"})
+    if missed and "stop_messages" not in form.wants and rules.says_stop(text):
         form.wants.append("stop_messages")
+    if rules.mentions(text, "already_paid"):
+        form.wants.append("already_paid")
+    if "return" not in form.wants and rules.mentions(text, "parcel_details"):
+        form.wants.append("parcel_details")
+    no_wish = not place_or_time and not set(form.wants) - ONLY_QUESTIONS
+    if (form.manner == "off_topic" or no_wish) and rules.mentions(text, "person"):
+        form.wants.append("person")
 
 
 def _is_served(client: TmsClient, form: Form) -> bool | None:
