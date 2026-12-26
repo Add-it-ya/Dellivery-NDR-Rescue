@@ -37,11 +37,13 @@ class FakeTms:
         self.ignore_keys = ignore_keys  # behave as if we never sent an Idempotency-Key
         self.today = today
         self.down = False  # True: every call fails
+        self.no_new_parcels = False  # True: the sandbox makes no test parcels, all other calls work
         self.stuck_date = None  # calls that ask for this date fail, all others work
         self.clock = FakeClock()
         self.parcels: dict[str, dict] = {}
         self.ndrs: dict[str, dict] = {}  # the failed delivery of each parcel
         self.pages_read: list[int] = []
+        self.asked_for_parcels = 0
         self.answers: dict[str, dict] = {}  # the first answer given for each key
         self.calls_in_minute = Counter()
         self._luck = random.Random(7)  # the same "luck" on every run
@@ -66,7 +68,7 @@ class FakeTms:
             "address": address,
             "next_attempt": None,
             "opted_out": False,
-            "timeline": [],
+            "timeline": [{"event": "DELIVERY_FAILED", "detail": reason}],
         }
         self.ndrs[awb] = {
             "ndr_id": f"NDR-{awb}",
@@ -106,6 +108,9 @@ class FakeTms:
                     200, json={"data": [ndr | {"status": "closed" if self._solved(ndr) else "open"}] if ndr else []}
                 )
             if parts[2] == "sandbox":  # makes a new parcel whose delivery failed
+                self.asked_for_parcels += 1
+                if self.no_new_parcels:
+                    return _error(500, "INTERNAL")
                 body, awb = json.loads(request.content), f"DLVS{len(self.parcels):08X}"
                 self.add_parcel(
                     awb, body["reason_code"], language=body["language"], hours_ago=0, customer=body["customer_name"]

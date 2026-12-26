@@ -8,12 +8,14 @@
 <section class="card start">
   <h2>1. Play a customer</h2>
   <p>Your parcel did not arrive. Pick what went wrong, and our agent writes to you.</p>
-  {% if problem %}<p class="note bad" role="alert">No new chat right now. Many people are trying this, or the test system is slow. Please try again in some minutes.</p>{% endif %}
+  {% if problem == "too_many" %}<p class="note bad" role="alert">No new chat right now, because many were opened in the last minutes. Please try again in a minute or two.</p>
+  {% elif problem == "none_left" %}<p class="note bad" role="alert">No new chat right now. Dellivery's test system makes no new parcels at the moment, and all our older ones are used. As soon as it works again, this button does too. Until then you can look at finished chats in the desk console, and at the test results below.</p>
+  {% elif problem %}<p class="note bad" role="alert">No new chat right now. Dellivery's test system does not answer. Please try again in some minutes.</p>{% endif %}
   <form method="post" action="/" class="stack">
     {{ start_fields() }}
     <button class="large" data-busy="Your parcel is on its way…">Start the chat</button>
   </form>
-  <p class="soft">No login. It makes a test parcel, and nothing real is delivered.</p>
+  <p class="soft">No login. It is only a test parcel, and nothing real is delivered.</p>
 </section>
 <section class="card start">
   <h2>2. Then be the desk</h2>

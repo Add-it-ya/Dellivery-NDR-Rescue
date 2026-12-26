@@ -27,7 +27,7 @@ from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, Tms
 from app.reader import ASKED_FOR, Reader
 from app.replies import promises_money, say
 from app.state import BrandSettings, State, Step, Wish
-from app.tms import TmsClient, TmsRejected, TmsUnavailable
+from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
 from app.writes import queue_write, send_parcel
 
 log = logging.getLogger("ndr")
@@ -42,18 +42,22 @@ LANGUAGE_OF_CITY = {
 
 reader = Reader(settings.sarvam_api_key.get_secret_value(), settings.groq_api_key.get_secret_value())
 _locks: dict[str, threading.Lock] = {}  # one for each chat
+TEST_PARCEL = re.compile("DLVS[0-9A-F]{8}")  # the numbers of the parcels that the sandbox makes for us
 
 
-def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tuple[str, list[str]]:
+def start_chat(
+    client: TmsClient, ndr: dict, taken_in: Ndr | None = None, of_visitor: bool = False
+) -> tuple[str, list[str]]:
     """Open a chat about a failed delivery. Returns its id and our first message.
 
     `taken_in` is given when we found the failed delivery ourselves. It is saved together with the chat,
     so if the database refuses it, because we already have it, this chat does not exist either. Only such a
-    chat uses the settings of the brand. The test endpoints always get the standard, see brands.py.
+    chat, and one that a visitor opens about an older parcel, uses the settings of the brand. The test
+    endpoints always get the standard, see brands.py.
     """
     shipment = client.get_shipment(ndr["awb"]) if ndr.get("status") == "closed" else None
     with Session.begin() as session:
-        brand = settings_of(session, ndr["brand"]) if taken_in else BrandSettings()
+        brand = settings_of(session, ndr["brand"]) if taken_in or of_visitor else BrandSettings()
         chat = Conversation(
             id=secrets.token_urlsafe(12),
             account=client.account,
@@ -74,10 +78,11 @@ def start_chat(client: TmsClient, ndr: dict, taken_in: Ndr | None = None) -> tup
         return chat.id, _answer(session, chat, step)
 
 
-def customer_says(conversation_id: str, text: str, use_ai: bool = True) -> list[str]:
+def customer_says(conversation_id: str, text: str, use_ai: bool = True, patience: float = PATIENCE) -> list[str]:
     """Handle one customer message from start to end. Returns our answer: one message, or none.
 
-    `use_ai` is False when the visitors of our own page have used up the AI of the day.
+    `use_ai` is False when the visitors of our own page have used up the AI of the day. `patience` is how many
+    seconds we wait for the TMS to accept a change, before we answer that we are still saving it.
     """
     with _lock_of(conversation_id):  # one message at a time in each chat
         with Session.begin() as session:
@@ -89,7 +94,7 @@ def customer_says(conversation_id: str, text: str, use_ai: bool = True) -> list[
                 chat.status = "stopped"  # they may have said it in a chat about another parcel
                 return []
         try:
-            return _handle(chat, message, use_ai)
+            return _handle(chat, message, use_ai, patience)
         except Exception:  # whatever went wrong, the customer still gets an answer
             log.exception("Chat %s has a problem. A person takes over.", conversation_id)
             with Session.begin() as session:
@@ -98,7 +103,7 @@ def customer_says(conversation_id: str, text: str, use_ai: bool = True) -> list[
                 return _answer(session, chat, Step(state, [("to_team", {})]))
 
 
-def _handle(chat: Conversation, message: Message, use_ai: bool) -> list[str]:
+def _handle(chat: Conversation, message: Message, use_ai: bool, patience: float) -> list[str]:
     # The AI and the TMS can take seconds, so no database connection is kept open here.
     state = State.model_validate(chat.state)
     if not state.person_writing:
@@ -116,10 +121,12 @@ def _handle(chat: Conversation, message: Message, use_ai: bool) -> list[str]:
     with Session.begin() as session:
         session.get_one(Conversation, chat.id).lang = language
         session.get_one(Message, message.id).form = form.model_dump(mode="json")
-    return _carry_out(client, chat.id, step, decision=f"{chat.id}-{message.id}")
+    return _carry_out(client, chat.id, step, f"{chat.id}-{message.id}", patience)
 
 
-def _carry_out(client: TmsClient, conversation_id: str, step: Step, decision: str) -> list[str]:
+def _carry_out(
+    client: TmsClient, conversation_id: str, step: Step, decision: str, patience: float = PATIENCE
+) -> list[str]:
     """Save the decision, send its writes to the TMS, and answer with what really happened."""
     with Session.begin() as session:
         chat = session.get_one(Conversation, conversation_id)
@@ -133,7 +140,7 @@ def _carry_out(client: TmsClient, conversation_id: str, step: Step, decision: st
         _remember(session, chat, step.state)
         chat.waiting_for = (chat.waiting_for or []) + [write.id for write in writes]
 
-    send_parcel(client, chat.awb)
+    send_parcel(client, chat.awb, patience)
     with Session.begin() as session:
         chat = session.get_one(Conversation, conversation_id)
         told = _tell_result(session, chat)
@@ -417,8 +424,7 @@ def person_of(ndr: dict) -> str:
 
     Test parcels made in the sandbox all share one phone number, so there it counts for the parcel.
     """
-    is_test_parcel = re.fullmatch("DLVS[0-9A-F]{8}", ndr["awb"])
-    return ndr["awb"] if is_test_parcel else ndr["customer"]["phone"]
+    return ndr["awb"] if TEST_PARCEL.fullmatch(ndr["awb"]) else ndr["customer"]["phone"]
 
 
 def _said_stop(session: DbSession, chat: Conversation) -> bool:

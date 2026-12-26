@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import brand_settings, parcel_link %}
+{% from "parts.html" import REASONS, brand_settings, parcel_link %}
 {% block title %}Dellivery{% endblock %}
 {# What the buttons for a quick answer send, in the language of the chat. #}
 {% set YES_NO = {"en": ["Yes", "No"], "hi": ["हाँ", "नहीं"], "hinglish": ["Haan", "Nahi"], "ta": ["ஆமாம்", "இல்லை"]} %}
@@ -19,6 +19,7 @@
 <div class="messages" data-live data-bottom>
   <p class="tip">You play the customer of a test parcel. Write as you like, in English, Hindi, Hinglish or Tamil. Change your mind, ask for a refund, or write STOP.</p>
   {% if state.brand != standard %}<p class="tip">{{ chat.ndr.brand }} has settings of its own: {{ brand_settings(state.brand) }}.</p>{% endif %}
+  {% if chat.ndr.reason_in_tms %}<p class="tip">Dellivery's test system could not make a new parcel, so this is an older test parcel that nobody has used before.{% if chat.ndr.reason_in_tms != chat.ndr.reason_code %} There its reason is “{{ REASONS.get(chat.ndr.reason_in_tms, chat.ndr.reason_in_tms) }}”. In this chat you play “{{ REASONS[chat.ndr.reason_code] }}”.{% endif %}</p>{% endif %}
   {% for message in messages %}
   <div class="message {{ message.who }}">
     {% if message.who == "desk" %}<b>A person from our team</b>{% endif %}
@@ -27,6 +28,7 @@
   </div>
   {% endfor %}
   {% if chat.status == "open" and state.asked in ("address", "pincode") %}<p class="tip">The test system delivers only in parts of ten cities, so your own pincode may be refused. These work: 400050 (Mumbai), 110051 (Delhi), 560038 (Bengaluru), 600020 (Chennai).</p>{% endif %}
+  {% if chat.waiting_for %}<p class="tip">Dellivery's test system does not accept the change right now. It is saved with us, and we keep trying. The answer appears here by itself.</p>{% endif %}
   {% if state.stopped %}<p class="tip">You said STOP, so nobody writes to you here any more. <a href="/">Start a new chat</a></p>
   {% elif chat.status == "desk" %}<p class="tip">The agent stopped here, and this chat waits for a person. You can be that person: press “Open as the desk”.</p>{% endif %}
 </div>

@@ -8,7 +8,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 
 **Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
 
-1. **Play a customer.** Press "Start the chat" on the first page. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
+1. **Play a customer.** Press "Start the chat" on the first page. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, or takes an unused older one if the sandbox makes none, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
 2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. Log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
 3. Press "Take over" and write a message. It appears on the customer's page by itself. Book or correct a delivery, and give the chat back to the agent.
 4. **Change a brand.** Open "Brands" in the console, take something away from a brand, save, and press "Start a chat" on the same page.
@@ -109,6 +109,8 @@ A visitor picks what went wrong and a language. The app makes a sandbox parcel a
 
 - **One chat for each parcel.** The polling finds the new parcel too. Both save it the same way, and the database lets only the first one through. The page then uses the chat that is there.
 - **No login, so little to see.** The random id in the address is the only protection. The page shows no phone number and no old address, and only chats that started here can be opened here.
+- **When the sandbox makes no new parcels.** On 26 December it answered every such request with an error. Then the visitor gets an older test parcel of ours that nobody has used: only the agent has written in its chat, and the TMS knows nothing about it but the failed delivery. The page says so. Two visitors never get the same one, and records of the client are never used. After two minutes the app tries the normal way again. See [app/spare.py](app/spare.py).
+- **When the TMS accepts no changes.** The visitor waits about 10 seconds and reads that the change is saved with us. We keep trying for about 30 minutes, and the answer appears in the chat. "Done" is never said before the TMS has accepted it.
 - **Silence.** The button "Say nothing for 1 hour" shows the one reminder without waiting.
 - **Limits.** They are for new chats, messages and questions to the AI, and they count for one visitor and for the whole site. When the AI of the day is used up, the word lists read alone. A visitor is known by a hash of the internet address. At most 10 requests of this page run at once. The test endpoints and a STOP never meet a limit. The numbers stand at the top of [app/customer.py](app/customer.py).
 

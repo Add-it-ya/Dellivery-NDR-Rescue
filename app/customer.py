@@ -32,6 +32,7 @@ from app.login import from_our_site
 from app.models import AiRequest, Conversation, Message, Ndr, SiteChat
 from app.pages import page
 from app.rules import says_stop
+from app.spare import open_spare_chat
 from app.state import BrandSettings, State
 from app.tms import TmsRejected, TmsUnavailable
 
@@ -39,7 +40,7 @@ log = logging.getLogger("ndr")
 router = APIRouter(dependencies=[Depends(from_our_site)], include_in_schema=False)
 
 # How long we look back, how much one visitor may do in that time, and how much all visitors together.
-# A new chat costs 2 TMS calls. So all new chats together use at most 12 of our 28 calls a minute.
+# A new chat normally costs 2 TMS calls. So all new chats together use at most 12 of our 28 calls a minute.
 MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 NEW_CHATS = [(MINUTE, 4, 6), (HOUR, 20, 60)]
 MESSAGES = [(MINUTE, 15, 40), (HOUR, 200, 600)]
@@ -55,7 +56,9 @@ EVAL_RESULTS = json.loads(Path(__file__).with_name("eval_results.json").read_tex
 
 @router.get("/")
 def home(request: Request, problem: str = "") -> Response:
-    return page(request, "home.html", status_code=429 if problem else 200, problem=problem)
+    """`problem` says why no chat was opened: too_many, no_answer or none_left. The words are in home.html."""
+    status = {"": 200, "too_many": 429}.get(problem, 503)
+    return page(request, "home.html", status_code=status, problem=problem)
 
 
 @router.post("/")
@@ -67,8 +70,8 @@ def start(
         if reason not in OPENINGS or brand not in known_brands(session):
             raise HTTPException(400, "We do not know this reason or brand.")
     with _place() as free:
-        opened = _open_chat(_visitor(request), reason, lang, brand) if free else None
-    return RedirectResponse(f"/chat/{opened}", 303) if opened else home(request, "busy")
+        opened, problem = _open_chat(_visitor(request), reason, lang, brand) if free else (None, "too_many")
+    return RedirectResponse(f"/chat/{opened}", 303) if opened else home(request, problem)
 
 
 @router.get("/quality")
@@ -101,35 +104,40 @@ def write(request: Request, chat_id: str, text: str = Form("")) -> Response:
         if not free or not allowed:
             return chat_page(request, chat_id, "busy")
         if text.strip():
-            customer_says(chat_id, text, use_ai)
+            customer_says(chat_id, text, use_ai, patience=10)  # the page shows a later answer by itself
         else:
             customer_is_silent(chat_id)
     return RedirectResponse(f"/chat/{chat_id}", 303)
 
 
-def _open_chat(visitor: str, reason: str, lang: str, brand: str) -> str | None:
-    """Returns the id of the chat, or None if there are too many or the TMS does not answer."""
+def _open_chat(visitor: str, reason: str, lang: str, brand: str) -> tuple[str | None, str]:
+    """Returns the id of the chat, or None and the reason why there is none."""
     with _one_start, Session.begin() as session:  # one at a time, so ten clicks at once are counted as ten
         if _too_many(session, visitor, NEW_CHATS, SiteChat):
-            return None
+            return None, "too_many"
         site_chat = SiteChat(visitor=visitor)  # saved before we call the TMS, so a failed try counts too
         session.add(site_chat)
     client = client_for("own")
     try:
-        awb = client.make_test_parcel(reason, lang, PLAYED + brand, give_up_after=15)
+        try:
+            awb = client.make_test_parcel(reason, lang, PLAYED + brand, give_up_after=2)
+        except (TmsUnavailable, TmsRejected) as problem:
+            log.warning("The sandbox makes no test parcel (%s), so we look for an older one.", problem)
+            opened = open_spare_chat(client, site_chat.id, reason, lang, brand)
+            return opened, "" if opened else "none_left"
         ndr = client.get_ndr(awb, give_up_after=15)
     except (TmsUnavailable, TmsRejected) as problem:
-        log.warning("Could not make a test parcel: %s", problem)
-        return None
+        log.warning("The TMS does not answer: %s", problem)
+        return None, "no_answer"
     if ndr is None:
-        return None
+        return None, "no_answer"
     # The polling may find the new parcel before us, after us or at the same moment. take_in saves it only
     # once, together with its chat. So we take in the parcel too, and then use the chat that is there.
     take_in(client, ndr)
     with Session.begin() as session:
         opened = session.get_one(Ndr, ndr["ndr_id"]).conversation_id
         session.get_one(SiteChat, site_chat.id).conversation_id = opened
-    return opened
+    return opened, ""
 
 
 def _owner(session: DbSession, chat_id: str) -> str:

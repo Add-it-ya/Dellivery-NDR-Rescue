@@ -81,6 +81,7 @@
       <dt>Customer</dt><dd>{{ ndr.customer.name }}, {{ ndr.customer.phone | short_phone }}</dd>
       <dt>Old address</dt><dd>{{ ndr.address.line1 }}, {{ ndr.address.city }} {{ ndr.address.pincode }}</dd>
       <dt>Courier wrote</dt><dd>{{ ndr.courier_remark }}</dd>
+      {% if ndr.reason_in_tms %}<dt>Reason in TMS</dt><dd>{{ REASONS.get(ndr.reason_in_tms, ndr.reason_in_tms) }}. A visitor plays with this older parcel, because the sandbox made no new one</dd>{% endif %}
       <dt>Failed</dt><dd>{{ ndr.attempted_at | clock }}, attempt {{ ndr.attempt_no }}</dd>
       {% if chat %}<dt>Agent of {{ ndr.brand }}</dt><dd>{{ brand_settings(state.brand) }}</dd>{% endif %}
       <dt>Payment</dt><dd>{{ "Cash" if ndr.payment_mode == "COD" else "Online" }}, ₹{{ ndr.cod_amount }}</dd>

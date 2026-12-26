@@ -15,6 +15,7 @@ import httpx
 
 WINDOW = 60  # seconds
 PAGE_SIZE = 50  # the TMS never gives more on one page
+SANDBOX_RESTS = 120  # seconds, after it could not make a test parcel
 PATIENCE = 65.0  # seconds. "Too many requests" lasts a minute at most, and then there is time for one more call
 
 
@@ -87,6 +88,7 @@ class TmsClient:
         self.account = account  # only the saved writes of this account go out with this key
         self.limiter = limiter or RateLimiter()
         self.counts = Counter()  # shown on the health page
+        self._no_parcels_until = 0.0
         self._counts_lock = threading.Lock()
 
     # Reading
@@ -103,8 +105,8 @@ class TmsClient:
         rows = self._call("GET", "/v1/ndr", params={"awb": awb}, give_up_after=give_up_after)[0]["data"]
         return rows[0] if rows else None
 
-    def get_shipment(self, awb: str) -> dict:
-        return self._call("GET", f"/v1/shipments/{quote(awb, safe='')}")[0]
+    def get_shipment(self, awb: str, give_up_after: float = PATIENCE) -> dict:
+        return self._call("GET", f"/v1/shipments/{quote(awb, safe='')}", give_up_after=give_up_after)[0]
 
     def check_pincode(self, pincode: str) -> dict:
         return self._call("GET", f"/v1/pincodes/{quote(pincode, safe='')}")[0]
@@ -117,9 +119,20 @@ class TmsClient:
         return self._call("POST", path, body=payload, key=key, give_up_after=give_up_after)
 
     def make_test_parcel(self, reason_code: str, language: str, customer="Test Person", give_up_after=PATIENCE) -> str:
-        """Only the sandbox can do this. Returns the number of a new failed delivery."""
+        """Only the sandbox can do this. Returns the number of a new failed delivery.
+
+        After a failure we do not ask again for two minutes, so the next visitors do not wait for the same failure.
+        """
+        if self.limiter.clock() < self._no_parcels_until:
+            raise TmsUnavailable("NO_NEW_PARCELS", 0)
         body = {"reason_code": reason_code, "language": language, "customer_name": customer}
-        return self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex, give_up_after=give_up_after)[0]["awb"]
+        try:
+            answer, _ = self._call("POST", "/v1/sandbox/ndr", body=body, key=uuid4().hex, give_up_after=give_up_after)
+        except (TmsUnavailable, TmsRejected) as problem:
+            if problem.tries:  # 0: we had no free call, so the sandbox may be fine
+                self._no_parcels_until = self.limiter.clock() + SANDBOX_RESTS
+            raise
+        return answer["awb"]
 
     # The one place that sends anything
 

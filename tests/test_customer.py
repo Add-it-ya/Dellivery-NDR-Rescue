@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from app import accounts, customer, main, metrics
 from app.db import Session, utcnow
 from app.intake import Intake
-from app.models import AiRequest, Conversation, Message, Ndr, SiteChat
+from app.models import AiRequest, Conversation, Message, Ndr, SiteChat, TmsWrite
 from tests.test_chat import begin, chat, tell, tms  # noqa: F401  (tms is a fixture)
 from tests.test_console import click, desk, found, get, said, visitor  # noqa: F401  (desk is a fixture)
 
@@ -316,9 +316,43 @@ def test_a_tms_that_is_down_gives_a_friendly_page_and_counts(tms):  # noqa: F811
     tms.down = True
     before = tms.clock.now
     answer = visitor().post("/", data={"reason": "ADDRESS_ISSUE", "lang": "en"})
-    assert answer.status_code == 429 and "No new chat right now" in answer.text
-    assert tms.clock.now - before < 30  # nobody waits a minute for this
+    assert answer.status_code == 503 and "No new chat right now" in answer.text and "Start the chat" in answer.text
+    assert tms.clock.now - before < 20  # nobody waits a minute for this
     assert count_of(SiteChat) == 1 and count_of(Conversation) == 0
+
+
+def test_a_tms_that_goes_down_after_making_the_parcel(tms, monkeypatch):  # noqa: F811
+    client = accounts.client_for("own")
+    make = client.make_test_parcel
+
+    def make_and_go_down(*args, **more):
+        awb = make(*args, **more)
+        tms.down = True
+        return awb
+
+    monkeypatch.setattr(client, "make_test_parcel", make_and_go_down)
+    before = tms.clock.now
+    answer = visitor().post("/", data={"reason": "ADDRESS_ISSUE", "lang": "en"})
+    assert answer.status_code == 503 and "does not answer" in answer.text
+    assert tms.clock.now - before < 30
+    assert count_of(SiteChat) == 1 and count_of(Conversation) == 0  # it counts for the limit too
+
+
+def test_a_tms_that_accepts_no_changes_does_not_keep_the_visitor_waiting(tms):  # noqa: F811
+    stranger = visitor()
+    talk = start(stranger)
+    write(stranger, talk, "tomorrow evening")
+    tms.down, before = True, tms.clock.now
+    page = write(stranger, talk, "yes")
+    assert tms.clock.now - before < 20 and "does not accept the change right now" in page and "Done" not in page
+    tms.down = False
+    with Session.begin() as session:
+        session.execute(update(TmsWrite).values(next_try_at=utcnow()))
+    for job in main.JOBS[:2]:  # the worker sends it later, and tells the customer
+        job()
+    page = stranger.get(f"/chat/{talk}").text
+    assert "Done" in page and "does not accept" not in page
+    assert tms.bookings(awb_of(talk)) == ["2026-12-22 evening"]
 
 
 def test_a_visitor_can_send_only_some_messages_but_a_stop_always_works(tms, monkeypatch):  # noqa: F811

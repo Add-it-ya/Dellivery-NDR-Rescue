@@ -197,7 +197,8 @@ def test_test_parcels_share_a_phone_so_stop_counts_for_one_parcel(tms):
 def test_the_outcome_is_saved_before_the_opt_out(tms):
     talk, _ = begin(tms.add_parcel("DLV1"))
     tell(talk, "Send it back and stop messaging me")
-    assert [e["event"] for e in tms.parcels["DLV1"]["timeline"]] == ["RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]
+    events = [e["event"] for e in tms.parcels["DLV1"]["timeline"]]
+    assert events == ["DELIVERY_FAILED", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]
 
 
 def test_done_is_only_said_after_the_tms_accepted(tms):
