@@ -7,7 +7,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, SecretStr
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.accounts import client_for_key, remember_key
 from app.chat import customer_is_silent, customer_says, start_chat
@@ -36,8 +36,11 @@ def start_conversation(body: NewConversation) -> dict:
         ndr = client.get_ndr(body.awb)
         if ndr is None:
             raise HTTPException(404, "The TMS has no failed delivery for this parcel number.")
-        with Session.begin() as session:
-            remember_key(session, client.account, api_key)
+        try:
+            with Session.begin() as session:
+                remember_key(session, client.account, api_key)
+        except IntegrityError:  # another chat saved the same new key at the same moment, so it is there
+            log.info("The key of %s was already saved.", client.account)
         conversation_id, messages = start_chat(client, ndr)
     except TmsRejected as no:
         raise HTTPException(400, f"The TMS refused this key or parcel: {no.code}") from None
