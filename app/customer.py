@@ -22,8 +22,10 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.accounts import client_for
 from app.brands import PLAYED, SANDBOX_BRAND, known_brands
+from app.cards import CARDS
 from app.chat import customer_is_silent, customer_says
 from app.config import settings
+from app.dates import now_ist
 from app.db import Session, utcnow
 from app.decide import OPENINGS
 from app.form import Language
@@ -58,20 +60,32 @@ EVAL_RESULTS = json.loads(Path(__file__).with_name("eval_results.json").read_tex
 def home(request: Request, problem: str = "") -> Response:
     """`problem` says why no chat was opened: too_many, no_answer or none_left. The words are in home.html."""
     status = {"": 200, "too_many": 429}.get(problem, 503)
-    return page(request, "home.html", status_code=status, problem=problem)
+    return page(request, "home.html", status_code=status, problem=problem, cards=CARDS)
 
 
 @router.post("/")
 def start(
-    request: Request, reason: str = Form(), lang: Language = Form(), brand: str = Form(SANDBOX_BRAND)
-) -> Response:
-    """Make a test parcel whose delivery failed, and open the chat about it. `brand` comes from the console."""
+    request: Request, card: str = Form(""),
+    reason: str = Form(""), lang: Language = Form("en"), brand: str = Form(SANDBOX_BRAND),
+) -> Response:  # fmt: skip
+    """Make a test parcel whose delivery failed, and open the chat about it.
+
+    The first page sends a card. The page of the brands in the console sends a reason, a language and a brand.
+    """
+    if card in CARDS:
+        reason, lang = CARDS[card].reason, CARDS[card].lang
     with Session() as session:
         if reason not in OPENINGS or brand not in known_brands(session):
-            raise HTTPException(400, "We do not know this reason or brand.")
+            raise HTTPException(400, "We do not know this card, reason or brand.")
     with _place() as free:
         opened, problem = _open_chat(_visitor(request), reason, lang, brand) if free else (None, "too_many")
-    return RedirectResponse(f"/chat/{opened}", 303) if opened else home(request, problem)
+    if not opened:
+        return home(request, problem)
+    if card in CARDS:
+        with Session.begin() as session:
+            chat = session.get_one(Conversation, opened)
+            chat.ndr = chat.ndr | {"card": card}
+    return RedirectResponse(f"/chat/{opened}", 303)
 
 
 @router.get("/quality")
@@ -87,9 +101,11 @@ def chat_page(request: Request, chat_id: str, problem: str = "") -> Response:
         chat = session.get_one(Conversation, chat_id)
         messages = select(Message).where(Message.conversation_id == chat_id).order_by(Message.id)
         messages = session.scalars(messages).all()
-    facts = {"chat": chat, "messages": messages, "state": State.model_validate(chat.state), "problem": problem}
-    facts["standard"] = BrandSettings()
-    return page(request, "chat.html", status_code=429 if problem else 200, **facts)
+    state, card = State.model_validate(chat.state), CARDS.get(chat.ndr.get("card"))
+    facts = {"chat": chat, "messages": messages, "state": state, "problem": problem, "standard": BrandSettings()}
+    if card:
+        facts["next_message"] = card.next_message(state.asked, [message.text for message in messages], now_ist())
+    return page(request, "chat.html", status_code=429 if problem else 200, card=card, **facts)
 
 
 @router.post("/chat/{chat_id}")

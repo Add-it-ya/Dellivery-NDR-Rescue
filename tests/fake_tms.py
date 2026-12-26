@@ -14,7 +14,7 @@ import httpx
 
 from app.tms import RateLimiter, TmsClient
 
-NOT_SERVED = {"999999", "000000"}
+NOT_SERVED = {"999999", "000000", "400001"}
 
 
 class FakeClock:

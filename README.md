@@ -8,7 +8,7 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 
 **Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
 
-1. **Play a customer.** Press "Start the chat" on the first page. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, or takes an unused older one if the sandbox makes none, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
+1. **Play a customer.** Pick one of the six customers on the first page, for example "My address was wrong" or "I want my money back". The chat shows what to say next, and you can also write whatever you like. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, or takes an unused older one if the sandbox makes none, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
 2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. Log in as `desk` with the password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
 3. Press "Take over" and write a message. It appears on the customer's page by itself. Book or correct a delivery, and give the chat back to the agent.
 4. **Change a brand.** Open "Brands" in the console, take something away from a brand, save, and press "Start a chat" on the same page.
@@ -105,7 +105,7 @@ If we do not understand a message, we ask again, the second time with numbered c
 
 ## The customer page
 
-A visitor picks what went wrong and a language. The app makes a sandbox parcel and opens the chat about it. The page asks the server every 2 seconds, so messages from the desk and late answers appear by themselves.
+A visitor picks one of six customers. Each has a story, a language and suggested messages, see [app/cards.py](app/cards.py). The app makes a sandbox parcel and opens the chat about it. The suggested days come from the calendar, so no message asks for a Sunday. The page asks the server every 2 seconds, so messages from the desk and late answers appear by themselves.
 
 - **One chat for each parcel.** The polling finds the new parcel too. Both save it the same way, and the database lets only the first one through. The page then uses the chat that is there.
 - **No login, so little to see.** The random id in the address is the only protection. The page shows no phone number and no old address, and only chats that started here can be opened here.
@@ -266,5 +266,6 @@ I used Claude Code to build this.
 | 25 Dec | Wrote the customer page and its limits, with the tests, and tried it with sandbox parcels | Approved it before it was published |
 | 25 Dec | Fixed an endless loop: the agent asked for a pincode again and again when we do not deliver there | Found it by playing a customer on the live site |
 | 25 Dec | Wrote the accuracy page, the cost per rescued parcel and the settings for each brand, with their tests. Looked up the prices | Approved it before it was published |
+| 26 Dec | Found that the sandbox makes no parcels and accepts no changes, and wrote the way around it. Wrote the six customers to play, with their tests, and played each one with the real AI | Had the idea of the six customers. Approved the fix before it was published |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

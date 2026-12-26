@@ -35,7 +35,7 @@ def older(tms, *parcels, hours=2) -> list[str]:  # noqa: F811
 def refused() -> str:
     """Press the button when there is no parcel. Returns what the page says."""
     answer = visitor().post("/", data=FORM)
-    assert answer.status_code == 503 and "Start the chat" in answer.text
+    assert answer.status_code == 503 and "Play this customer" in answer.text
     return re.search(r'role="alert">(.*?)</p>', answer.text)[1]
 
 

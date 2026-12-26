@@ -35,6 +35,9 @@
     {% endfor %}
   </div>
   <div class="foot" data-live>
+    {% if not tag and messages and "customer" not in messages | map(attribute="who") %}
+    <p class="note">Nobody answers here. This parcel is from the test list, and there is no real customer behind it. For a talk that answers, <a href="/">play a customer</a> yourself.</p>
+    {% endif %}
     {% if status == "stopped" %}
     <p class="note bad">This customer said STOP. Nobody can message them again.</p>
     {% elif status == "person" %}

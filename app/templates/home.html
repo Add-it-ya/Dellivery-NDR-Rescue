@@ -1,22 +1,30 @@
 {% extends "base.html" %}
-{% from "parts.html" import start_fields %}
+{% from "parts.html" import LANGUAGES %}
 {% block content %}
 <section class="hello">
   <h1>Failed deliveries, rescued in a chat</h1>
   <p>When a delivery fails, our agent writes to the customer in English, Hindi, Hinglish or Tamil, agrees on a fix, and saves it in Dellivery's transport system.</p>
 </section>
-<section class="card start">
+<section class="play">
   <h2>1. Play a customer</h2>
-  <p>Your parcel did not arrive. Pick what went wrong, and our agent writes to you.</p>
+  <p>Your parcel did not arrive, and our agent writes to you. Pick a customer. The chat shows what to say, and you can also write whatever you like.</p>
   {% if problem == "too_many" %}<p class="note bad" role="alert">No new chat right now, because many were opened in the last minutes. Please try again in a minute or two.</p>
-  {% elif problem == "none_left" %}<p class="note bad" role="alert">No new chat right now. Dellivery's test system makes no new parcels at the moment, and all our older ones are used. As soon as it works again, this button does too. Until then you can look at finished chats in the desk console, and at the test results below.</p>
+  {% elif problem == "none_left" %}<p class="note bad" role="alert">No new chat right now. Dellivery's test system makes no new parcels at the moment, and all our older ones are used. As soon as it works again, these buttons do too. Until then you can look at finished chats in the desk console, and at the test results below.</p>
   {% elif problem %}<p class="note bad" role="alert">No new chat right now. Dellivery's test system does not answer. Please try again in some minutes.</p>{% endif %}
-  <form method="post" action="/" class="stack">
-    {{ start_fields() }}
-    <button class="large" data-busy="Your parcel is on its way…">Start the chat</button>
-  </form>
-  <p class="soft">No login. It is only a test parcel, and nothing real is delivered.</p>
+  <div class="cards">
+    {% for name, card in cards.items() %}
+    <form method="post" action="/" class="card">
+      <input type="hidden" name="card" value="{{ name }}">
+      <h3>{{ card.title }}</h3>
+      <p>{{ card.story }}</p>
+      <p class="soft"><b>The agent:</b> {{ card.shows }}.<br><b>First message:</b> {{ LANGUAGES[card.lang] }}</p>
+      <button data-busy="Your parcel is on its way…">Play this customer</button>
+    </form>
+    {% endfor %}
+  </div>
+  <p class="soft">No login. These are only test parcels, and nothing real is delivered.</p>
 </section>
+<div class="columns even">
 <section class="card start">
   <h2>2. Then be the desk</h2>
   <p>Every chat is also in the desk console. There you can take over from the agent and write yourself.</p>
@@ -29,4 +37,5 @@
   <p><a class="button second" href="/quality">See the test results</a></p>
   <p class="soft">What one rescued parcel costs is in the desk console, under <a href="/console/metrics">Metrics</a>. A brand can also set the tone, the languages and what the agent may do, under <a href="/console/brands">Brands</a>.</p>
 </section>
+</div>
 {% endblock %}

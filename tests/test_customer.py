@@ -56,7 +56,7 @@ def awb_of(talk) -> str:
 
 def test_a_stranger_books_a_delivery_with_one_button_and_a_chat(tms):  # noqa: F811
     stranger = visitor()
-    assert "Start the chat" in stranger.get("/").text
+    assert "Play this customer" in stranger.get("/").text
     talk = start(stranger)
     assert "Wakefit" in stranger.get(f"/chat/{talk}").text
     write(stranger, talk, "tomorrow evening")
@@ -65,9 +65,11 @@ def test_a_stranger_books_a_delivery_with_one_button_and_a_chat(tms):  # noqa: F
     assert tms.bookings(awb_of(talk)) == ["2026-12-22 evening"]
 
 
-def test_every_reason_and_language_of_the_start_page_works(many):
+def test_every_reason_and_language_of_the_lists_works(tms, many, desk):  # noqa: F811
+    tms.add_parcel("DLV1", brand="Plum", hours_ago=50)  # the two lists stand on the page of a brand
+    Intake(accounts.client_for("own"), clock=tms.clock).read_list()
     stranger = visitor()
-    page = stranger.get("/").text
+    page = desk.get("/console/brands?brand=Plum").text
     reasons, langs = (re.findall(r'<option value="(\w+)"', part) for part in page.split('name="lang"'))
     assert len(reasons) == 5 and set(langs) == {"en", "hi", "hinglish", "ta"}
     for reason in reasons:
@@ -286,7 +288,9 @@ def test_a_visitor_can_open_only_some_chats(tms, monkeypatch):  # noqa: F811
     one, two = from_address("1.1.1.1"), from_address("2.2.2.2")
     start(one), start(one)
     refused = one.post("/", data={"reason": "ADDRESS_ISSUE", "lang": "en"})
-    assert refused.status_code == 429 and "No new chat right now" in refused.text and "Start the chat" in refused.text
+    assert (
+        refused.status_code == 429 and "No new chat right now" in refused.text and "Play this customer" in refused.text
+    )
     assert len(tms.parcels) == 2
     start(two)  # another visitor still can
     assert two.post("/", data={"reason": "ADDRESS_ISSUE", "lang": "en"}).status_code == 429  # the whole site is full
@@ -316,7 +320,7 @@ def test_a_tms_that_is_down_gives_a_friendly_page_and_counts(tms):  # noqa: F811
     tms.down = True
     before = tms.clock.now
     answer = visitor().post("/", data={"reason": "ADDRESS_ISSUE", "lang": "en"})
-    assert answer.status_code == 503 and "No new chat right now" in answer.text and "Start the chat" in answer.text
+    assert answer.status_code == 503 and "No new chat right now" in answer.text and "Play this customer" in answer.text
     assert tms.clock.now - before < 20  # nobody waits a minute for this
     assert count_of(SiteChat) == 1 and count_of(Conversation) == 0
 
