@@ -131,7 +131,8 @@ def test_the_sandbox_is_asked_again_only_after_two_minutes(tms):  # noqa: F811
     before = tms.clock.now
     start(visitor())
     tries = tms.asked_for_parcels
-    assert tries <= 5 and tms.clock.now - before <= 4  # the first visitor does not wait long
+    # The first visitor waits 6 seconds at most: tries for 2 seconds, then one last pause of up to 4.
+    assert tries <= 4 and tms.clock.now - before <= 6
     before = tms.clock.now
     start(visitor())
     assert tms.asked_for_parcels == tries and tms.clock.now == before  # the next one does not wait at all
