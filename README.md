@@ -30,7 +30,7 @@ Chats from the [test endpoints](#test-endpoints) are in the console too, with th
 | G2 Settings for each brand: tone, allowed actions, languages | Live |
 | Bonus: replies in Hindi and Tamil script | Live |
 | Bonus: a new pincode is checked with the TMS before it is saved | Live |
-| Bonus: voice call in Hindi to a customer who does not answer | Built and tested, not live yet |
+| Bonus: voice call in Hindi to a customer who does not answer, in the browser or on their own phone | Live |
 
 ## Run it on your computer
 
