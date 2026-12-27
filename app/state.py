@@ -63,6 +63,14 @@ class State(BaseModel):
     closed: bool = False  # the customer was angry and we ended the chat politely
     stopped: bool = False  # the customer said STOP
     person_writing: bool = False  # a person at the desk has taken over, so the agent is silent
+    on_call: bool = False  # the customer's last words were spoken on the phone
+    last_answer: bool = False  # the time of the call is up, so after saving we only say goodbye
+    spoken: list[str] = []  # the names of the texts we said on the call, so that we vary our words
+
+    @property
+    def actions(self) -> list[Action]:
+        """What the agent may do beside booking a day. On the phone nothing, because spoken addresses go wrong."""
+        return [] if self.on_call else self.brand.actions
 
     @property
     def status(self) -> str:
@@ -75,9 +83,17 @@ class State(BaseModel):
             return "desk"
         if self.closed:
             return "closed"
-        if self.asked == "nothing" and not self.saving and (self.booked or self.returned):
+        if self.asked in ("nothing", "anything_else") and not self.saving and (self.booked or self.returned):
             return "done"
         return "open"
+
+
+@dataclass(frozen=True)
+class Call:
+    """What we know about words that were spoken on the phone, see voice.py."""
+
+    cut_in: bool = False  # the customer spoke before they had heard our question
+    time_is_up: bool = False  # a longer call would cost too much, so this is our last answer
 
 
 @dataclass

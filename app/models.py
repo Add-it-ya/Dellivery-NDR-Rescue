@@ -134,6 +134,40 @@ class AiRequest(Base):
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class PhoneCall(Base):
+    """One call that we started, see calls.py."""
+
+    __tablename__ = "phone_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(index=True)
+    visitor: Mapped[str]  # who asked for it, scrambled, see customer.py
+    kind: Mapped[str]  # browser, phone or code (it says only the code that confirms a phone)
+    person: Mapped[str | None]  # the phone number, scrambled
+    status: Mapped[str] = mapped_column(default="ringing")  # ringing, talking or over
+    result: Mapped[str | None]  # how it ended
+    bolna_id: Mapped[str | None]
+    message_id: Mapped[int | None]  # our first words
+    cents: Mapped[float | None]  # what Bolna took for it, in US cents
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class CallNumber(Base):
+    """The phone that a visitor wants to be called on. Encrypted, and deleted after a day."""
+
+    __tablename__ = "call_numbers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(unique=True)
+    visitor: Mapped[str]
+    encrypted: Mapped[str]
+    person: Mapped[str]
+    code: Mapped[str]
+    tries: Mapped[int] = mapped_column(default=0)
+    confirmed: Mapped[bool] = mapped_column(default=False)
+    at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
 class GuestAccount(Base):
     """The TMS key of someone who uses the test endpoints. Encrypted, and deleted after some days."""
 

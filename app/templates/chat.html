@@ -15,6 +15,20 @@
 </header>
 {% endblock %}
 {% block wide %}talk{% endblock %}
+{% block scripts %}{% if calls %}
+
+  <script src="/static/web-call.min.js?{{ started }}" defer></script>
+  <script src="/static/call.js?{{ started }}" defer></script>{% endif %}{% endblock %}
+{% set PROBLEMS = {
+  "busy": "Not sent. These are too many messages for this test page. Please try again in some minutes.",
+  "too_many_calls": "There are no calls left for today. Please go on in the chat.",
+  "not_agreed": "Please tick the box first, so that we may call you.",
+  "bad_number": "This is no Indian mobile number. It has 10 digits, for example 98765 43210.",
+  "not_this_number": "We do not call this number.",
+  "wrong_code": "This code is not right. After five tries you need a new one.",
+  "no_call": "This number could not be called. Please use the call in the browser.",
+} %}
+{% macro no_reply(label) %}<form method="post" action="/chat/{{ chat.id }}" data-chat><input type="hidden" name="text"><input type="hidden" name="hours" value="48"><button class="second">{{ label }}</button></form>{% endmacro %}
 {% block content %}
 <div class="messages" data-live data-bottom>
   {% if card %}<p class="tip"><b>You play: {{ card.title }}.</b> {{ card.story }} Press the suggested messages, or write your own in English, Hindi, Hinglish or Tamil. STOP works at any time.</p>
@@ -22,12 +36,14 @@
   {% if state.brand != standard %}<p class="tip">{{ chat.ndr.brand }} has settings of its own: {{ brand_settings(state.brand) }}.</p>{% endif %}
   {% if chat.ndr.reason_in_tms %}<p class="tip">Dellivery's test system could not make a new parcel, so this is an older test parcel that nobody has used before.{% if chat.ndr.reason_in_tms != chat.ndr.reason_code %} There its reason is “{{ REASONS.get(chat.ndr.reason_in_tms, chat.ndr.reason_in_tms) }}”. In this chat you play “{{ REASONS[chat.ndr.reason_code] }}”.{% endif %}</p>{% endif %}
   {% for message in messages %}
+  {% if call and call.message_id == message.id %}<p class="tip">📞 The AI calls. These are the words of the call.</p>{% endif %}
   <div class="message {{ message.who }}">
     {% if message.who == "desk" %}<b>A person from our team</b>{% endif %}
     <p dir="auto">{{ message.text }}</p>
     <small>{{ (message.at | clock)[-5:] }}</small>
   </div>
   {% endfor %}
+  {% if call and call.status == "over" and chat.status == "desk" and not state.booked %}<p class="tip">The call has ended without a new delivery.</p>{% endif %}
   {% if chat.status == "open" and state.asked in ("address", "pincode") %}<p class="tip">The test system delivers only in parts of ten cities, so your own pincode may be refused. These work: 400050 (Mumbai), 110051 (Delhi), 560038 (Bengaluru), 600020 (Chennai).</p>{% endif %}
   {% if chat.waiting_for %}<p class="tip">Dellivery's test system does not accept the change right now. It is saved with us, and we keep trying. The answer appears here by itself.</p>{% endif %}
   {% if state.stopped %}<p class="tip">You said STOP, so nobody writes to you here any more. <a href="/">Start a new chat</a></p>
@@ -35,14 +51,56 @@
   {% elif chat.status == "done" %}<p class="tip">This is now saved in Dellivery's test system. You can still change your mind here, see the booking and its timeline under “Open as the desk”, or <a href="/">play another customer</a>.</p>{% endif %}
 </div>
 <div class="quick" data-live>
-  {% if chat.status == "open" %}
+  {% if chat.status == "open" and not (call and call.status != "over") %}
   {% if next_message %}{{ quick(next_message, next_message, "say") }}{% endif %}
   {% if state.choices %}{% for choice in state.choices %}{{ quick(loop.index, loop.index) }}{% endfor %}
   {% elif state.asked in ("confirm", "confirm_return", "deliver_or_return", "payment") %}{% for word in YES_NO[chat.lang] %}{{ quick(word, word) }}{% endfor %}{% endif %}
   {{ quick("", "Say nothing for 1 hour") }}
   {% endif %}
 </div>
-<div data-problem>{% if problem %}<p class="note bad" role="alert">Not sent. These are too many messages for this test page. Please try again in some minutes.</p>{% endif %}</div>
+<div data-live>
+  {% if call and call.status != "over" %}
+  <section class="call"{% if state.asked == "nothing" and call.message_id %} data-goodbye{% endif %}>
+    {% if call.kind == "phone" %}<h2>📞 {{ "Your phone rings" if call.status == "ringing" else "You are on the phone" }}</h2>
+    {% elif call.status == "ringing" %}<h2>📞 Dellivery is calling you</h2>
+    {% else %}<h2>📞 You are on the call</h2>{% endif %}
+    <p>The agent speaks Hindi. You can answer in Hindi or Hinglish, for example <b>“Parso shaam ko”</b>, then <b>“Haan ji”</b>, and at the end <b>“Nahi, thank you”</b>. Our phone service Bolna records the call.</p>
+    {% if call.kind == "browser" and call.status == "ringing" %}
+    <div class="inline"><button data-accept="/chat/{{ chat.id }}/accept">Accept with my microphone</button>
+      <form method="post" action="/chat/{{ chat.id }}/decline"><button class="second">Decline</button></form></div>
+    {% elif call.kind == "browser" %}<button class="second" data-hang-up>Hang up</button>{% endif %}
+  </section>
+  {% elif calls and not call and chat.status == "open" %}
+  <section class="call">
+    <h2>📞 Don't reply for hours or days, and the AI calls you</h2>
+    {% if number and number.confirmed %}
+    <p>✓ Your number is confirmed. Press the button, and your phone rings. Without the button we call after two hours of silence, between 9 AM and 9 PM.</p>
+    {{ no_reply("Don't reply: call my phone now") }}
+    {% else %}
+    <p>{% if phones %}Where do you want the call?{% else %}The call comes in this browser, and you need a microphone.{% endif %}</p>
+    {{ no_reply("In this browser") }}
+    {% if phones %}
+    <details{% if number or problem in ("not_agreed", "bad_number", "not_this_number", "no_call") %} open{% endif %}>
+      <summary>On my phone</summary>
+      {% if number %}
+      <form method="post" action="/chat/{{ chat.id }}/code" class="inline"><input name="code" inputmode="numeric" maxlength="4" required placeholder="Code from the call" aria-label="Code from the call"><button>Confirm</button></form>
+      <p>We are calling you now and say four digits. No call, or a wrong number? Ask for a new code here:</p>
+      {% else %}
+      <p>First a short call tells you a code, so that nobody can make us call a stranger. Then the agent calls.</p>
+      {% endif %}
+      <form method="post" action="/chat/{{ chat.id }}/phone">
+        <div class="inline"><input name="number" type="tel" required placeholder="Your Indian mobile number" aria-label="Your Indian mobile number" autocomplete="tel-national"><button data-busy="Calling…">Call me with a code</button></div>
+        <label class="pick"><input type="checkbox" name="agreed" value="true" required><span>This is my own phone, and Dellivery's AI may call it.</span></label>
+        <p class="soft">We store your number encrypted, show it to nobody and delete it after a day. Our phone service Bolna also gets it, and keeps the number, a recording and the text of the call.</p>
+      </form>
+    </details>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+<p class="tip" data-call-problem></p>
+<div data-problem>{% if problem %}<p class="note bad" role="alert">{{ PROBLEMS[problem] }}</p>{% endif %}</div>
 <form method="post" action="/chat/{{ chat.id }}" class="compose" data-chat>
   <textarea name="text" rows="1" maxlength="1000" required placeholder="Message" enterkeyhint="send" autocomplete="off" aria-label="Your message"></textarea>
   <button aria-label="Send">➤</button>
