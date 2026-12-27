@@ -14,17 +14,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session as DbSession
 
-from app import rules
+from app import notes, rules
 from app.accounts import client_for
 from app.brands import settings_of
 from app.config import settings
 from app.dates import delivery_times, find_slot, named_day, now_ist
 from app.db import Session, utcnow
-from app.decide import after_saving, decide, digits_of, no_answer, pick, start, tms_is_late
+from app.decide import after_saving, booking, decide, digits_of, no_answer, pick, start, tms_is_late
 from app.form import ONLY_QUESTIONS, Address, Day, Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
-from app.reader import ASKED_FOR, Reader
+from app.reader import ASKED_FOR, AiCall, Reader
 from app.replies import promises_money, say
 from app.state import BrandSettings, State, Step, Wish
 from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
@@ -137,6 +137,9 @@ def _carry_out(
         writes = [
             queue_write(session, chat.awb, action, payload, decision, chat.account) for action, payload in step.writes
         ]
+        # The parcel can have this booking already, from another chat and without our note. It is not booked again.
+        if any(action == "reattempt" and write.payload != payload for write, (action, payload) in zip(writes, step.writes)):
+            step.state.note_sent = False
         _remember(session, chat, step.state)
         chat.waiting_for = (chat.waiting_for or []) + [write.id for write in writes]
 
@@ -271,8 +274,7 @@ def desk_books(conversation_id: str, day: date, slot: Slot) -> str:
         except NoResultFound:
             return "no_key"  # we delete the key of a tester after some days, see accounts.py
         state.saving = (state.saving or Wish()).model_copy(update={"day": day, "slot": slot, "send_back": False})
-        booking = Step(state, writes=[("reattempt", {"date": day.isoformat(), "slot": slot})])
-        _carry_out(client, chat.id, booking, decision=f"desk-{secrets.token_hex(4)}")
+        _carry_out(client, chat.id, Step(state, writes=[booking(state, day, slot)]), decision=f"desk-{secrets.token_hex(4)}")
 
         with Session.begin() as session:  # the customer hears about it only after the TMS has accepted it
             chat = session.get_one(Conversation, conversation_id)
@@ -325,8 +327,7 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
     can_be_read = re.search(r"\w", re.sub(r"\[UNKNOWN\d+\]", "", masked.text))
     if use_ai and (can_be_read or state.asked in ASKED_FOR):  # if every word is hidden, the AI could only guess
         form, calls = reader.read(masked.text, state.asked, language)
-        with Session.begin() as session:
-            session.add_all(AiRequest(conversation_id=chat.id, **vars(call)) for call in calls)
+        _log_ai(chat, calls)
     if form is None or form == Form(language=form.language):  # no AI, or it found nothing
         rough = rules.read_roughly(text, masked)
         if form:
@@ -336,6 +337,11 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
                 rough.answer = "none"
         form = rough
     form.days = _with_real_words(form.days, masked.hidden)
+    if use_ai and (for_note := notes.text_for_note(masked, form)):
+        pieces, calls = reader.find_note(for_note)
+        _log_ai(chat, calls)
+        form.note, form.note_left_out = notes.note_from(pieces, for_note)
+        _not_more_than_a_note(form, text, for_note, state)
     _correct(form, text, state)
     for part, value in form.address.model_dump(exclude_none=True).items():
         setattr(form.address, part, restore(value, masked.hidden))
@@ -346,6 +352,11 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
     if form.language == "ta" and language is None:
         answer_in = "ta"  # Tamil in Latin letters, with words that are not on our list
     return state, form, answer_in
+
+
+def _log_ai(chat: Conversation, calls: list[AiCall]) -> None:
+    with Session.begin() as session:
+        session.add_all(AiRequest(conversation_id=chat.id, **vars(call)) for call in calls)
 
 
 def _with_real_words(days: list[Day], hidden: dict[str, str]) -> list[Day]:
@@ -364,6 +375,18 @@ def _with_real_words(days: list[Day], hidden: dict[str, str]) -> list[Day]:
         if means := named_day(word):
             known.append(Day(word=word, means=means, when=day.when))
     return known
+
+
+def _not_more_than_a_note(form: Form, text: str, for_note: str, state: State) -> None:
+    """The first question knows no notes, so it can take their words for something else."""
+    # "Call me before coming" needs no person. "Yes, call my brother on 98..." does, but the yes is saved first.
+    yes_and_more = form.note_left_out and form.answer == "yes" and state.asked == "confirm"
+    if "person" in form.wants and (form.note or yes_and_more) and not rules.asks_for_person(text):
+        form.wants.remove("person")
+    if form.note and form.address.landmark and form.address.landmark not in for_note:  # "keep it near the door" is no new address
+        form.address.landmark = None
+        if form.address == Address():
+            form.wants = [want for want in form.wants if want != "new_address"]
 
 
 def _correct(form: Form, text: str, state: State) -> None:
@@ -398,7 +421,7 @@ def _correct(form: Form, text: str, state: State) -> None:
         form.wants.append("already_paid")
     if "return" not in form.wants and rules.mentions(text, "parcel_details"):
         form.wants.append("parcel_details")
-    no_wish = not place_or_time and not set(form.wants) - ONLY_QUESTIONS
+    no_wish = not place_or_time and not form.note and not set(form.wants) - ONLY_QUESTIONS
     if (form.manner == "off_topic" or no_wish) and rules.mentions(text, "person"):
         form.wants.append("person")
     # "Haan chahiye" (yes, I want it) and "yes, my brother ordered it" are no yes to "Shall we send it back?". A return

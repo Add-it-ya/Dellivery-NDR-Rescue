@@ -78,6 +78,12 @@ class Address(Part):
     pincode: str | None = None
 
 
+class NotePieces(Part):
+    """The answer to our second question: the words that the courier should read."""
+
+    pieces: list[str]
+
+
 class Form(Part):
     answer: Literal["yes", "no", "none"] = "none"  # the reply to our last question
     wants: list[Want] = []
@@ -87,3 +93,7 @@ class Form(Part):
     address: Address = Address()
     manner: Literal["normal", "abusive", "off_topic"] = "normal"
     language: Literal["en", "hi", "hinglish", "ta", "other"] = "en"
+
+    # Not from the same question. See notes.py
+    note: str | None = None  # what the courier should know, in the customer's words
+    note_left_out: bool = False  # there was more, but with a private detail in it

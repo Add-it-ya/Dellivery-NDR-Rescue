@@ -4,6 +4,7 @@
     python -m evals.run hard             our own harder chats (evals/hard_cases.jsonl)
     python -m evals.run hard --rules     the same without any AI, to see what the AI adds
     python -m evals.run jury             chats as a strict tester would write them (evals/jury_cases.jsonl)
+    python -m evals.run notes            chats with a note for the courier (evals/notes_cases.jsonl)
 
 It uses the real agent code and the fake TMS from the tests, so nothing is written to the real one.
 AI answers are kept in evals/ai_answers.json. A second run costs nothing and gives the same result.
@@ -31,7 +32,7 @@ from app.config import settings
 from app.dates import IST
 from app.db import Base, Session, engine
 from app.decide import CITIES
-from app.form import Form
+from app.form import Form, NotePieces
 from app.models import Conversation
 from app.reader import AiCall, Reader, checked
 from app.replies import promises_money, say
@@ -56,7 +57,10 @@ class SavedAnswers:
         self.reader, self.rules_only = reader, rules_only
         self.file = FOLDER / "ai_answers.json"
         self.answers = json.loads(self.file.read_text("utf-8")) if self.file.exists() else {}
-        self.instructions = hashlib.sha256((FOLDER.parent / "app" / "prompt.txt").read_bytes()).hexdigest()[:8]
+        self.instructions, self.about_note = (
+            hashlib.sha256((FOLDER.parent / "app" / name).read_bytes()).hexdigest()[:8]
+            for name in ("prompt.txt", "note_prompt.txt")
+        )
         self.lock, self.next_call, self.asked = threading.Lock(), 0.0, 0
 
     def read(self, text, asked, language):
@@ -73,6 +77,19 @@ class SavedAnswers:
         call = AiCall(**self.answers[key])
         return checked(Form.model_validate_json(call.answer), text, asked), [call]
 
+    def find_note(self, text):
+        if self.rules_only:
+            return [], []
+        key = f"{self.about_note}|note|{text}"
+        if key not in self.answers:
+            self._wait_turn()
+            _, calls = self.reader.find_note(text)
+            if calls[-1].error:
+                raise RuntimeError(f"The AI did not answer: {calls[-1].error}")
+            self.answers[key] = vars(calls[-1])
+        call = AiCall(**self.answers[key])
+        return NotePieces.model_validate_json(call.answer).pieces, [call]
+
     def _wait_turn(self):
         """Sarvam allows 60 calls a minute."""
         with self.lock:
@@ -82,7 +99,7 @@ class SavedAnswers:
         time.sleep(wait)
 
     def save(self):
-        used = {key: answer for key, answer in self.answers.items() if key.startswith(self.instructions)}
+        used = {key: answer for key, answer in self.answers.items() if key.startswith((self.instructions, self.about_note))}
         self.file.write_text(json.dumps(used, ensure_ascii=False, indent=0, sort_keys=True), "utf-8", newline="\n")
 
 
@@ -167,6 +184,7 @@ def check(case, parcel, bookings, status, silence) -> list[str]:
     compare("the number of bookings", len(bookings), expect["bookings"])
     if expect["booked"]:
         compare("the booking", parcel["next_attempt"], expect["booked"])
+        compare("the note", bookings[-1].partition(": ")[2] if bookings else None, expect.get("note"))
     compare("prepaid", parcel["payment_mode"] == "PREPAID_PENDING", expect["prepaid"])
     compare("returned", any(e["event"] == "RTO_CONFIRMED" for e in parcel["timeline"]), expect["returned"])
     compare("opted out", parcel["opted_out"], expect["opted_out"])
@@ -251,7 +269,7 @@ def save_result(name: str, without_ai: bool, results: list[dict]) -> None:
 
 def main() -> None:
     options = argparse.ArgumentParser()
-    options.add_argument("set", choices=["samples", "hard", "jury"])
+    options.add_argument("set", choices=["samples", "hard", "jury", "notes"])
     options.add_argument("--rules", action="store_true", help="without any AI")
     options.add_argument("--show", type=int, default=10, help="how many wrong chats to print in full")
     chosen = options.parse_args()

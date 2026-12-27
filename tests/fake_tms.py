@@ -169,7 +169,7 @@ class FakeTms:
                 return "BAD_SLOT"
             parcel["status"] = event = "REATTEMPT_SCHEDULED"
             parcel["next_attempt"] = {"date": body["date"], "slot": body["slot"]}
-            detail = f"{body['date']} {body['slot']}"
+            detail = f"{body['date']} {body['slot']}" + (f": {body['note']}" if body.get("note") else "")
         elif action == "address":
             if len(body["pincode"]) != 6:
                 return "BAD_PINCODE"

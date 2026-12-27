@@ -1,0 +1,32 @@
+# Words of notes for the courier, such as "the elevator is not working, please use the stairs".
+# Only the question about such a note shows them to an AI. In all other questions they stay hidden.
+# A plus means that a message with this word can hold a note. Without one of them we do not ask.
+# A star means "with any ending". No names of people, places, shops or brands.
+
+# the way to the door
++door +doorstep +doormat +gate +entrance +lift +elevator +stairs +staircase +staircases +steps +parking +ramp +balcony +window +basement +lobby +reception +corridor
+main back front side rear downstairs upstairs malfunctioning broken repair maintenance locked shut narrow dark slippery
++darwaza +darwaze +darwaaza +darwaaze +darwaje +seedhi +seedhiyan +seedhiyon +sidhi +sidhiyon +sidi +sidiyon +khidki khraab
++दरवाज़ा +दरवाज़े +दरवाजा +दरवाजे +गेट +लिफ्ट +लिफ़्ट +एलिवेटर +सीढ़ी +सीढ़ियां +सीढ़ियाँ +सीढ़ियों +सीढियों +खिड़की +रिसेप्शन +पार्किंग खराब ख़राब
+வீடு வீட்டு* +கதவு* +வாசல்* +வாசலி* +வாசப்படி* +கேட்* +லிஃப்ட்* +லிப்ட்* +படிக்கட்டு* +படிக்கட்டி* +படி +படில +ஜன்னல்* பழுது* ரிப்பேர்*
+veedu veetu veettu +kadhavu* +kathavu* +vaasal* +vasal* +padikattu* +padikkattu* +padi repairu aagala aagalai aagathu
+
+# bell, noise and calls
++bell +doorbell +knock +knocking +ring +horn +noise +loud +loudly +quietly +softly +call +intercom +buzzer asleep nap wake
++ghanti +ghantee +bajana +bajaana +bajao +bajaiye +khatkhatana +khatkhatao +khatkhataana +awaaz +awaz +aawaz +shor bachha bachcha baccha bacha bachhe bachche sota soti sone ringing +phone +dheere so soya soyi rahi
++घंटी +घण्टी +बेल +बजाना +बजाएं +बजाएँ +बजाइए +बजाइएगा +बजाओ +खटखटाना +खटखटाएं +खटखटाएँ +आवाज़ +आवाज +शोर +कॉल +फ़ोन +फोन +धीरे बच्चा बच्चे बच्ची सोता सोती सो रहा रही
++பெல்* +காலிங் அடிக்க* அடிங்க* அடிக்காதீ* அடிச்சு* +தட்ட* +தட்டி* +சத்த* +கால் +கூப்பிடு* +போன்
+adikka* adikaa* adika* adinga* adichu* +thatta* +thattu* +saththam +satham +koopidu* +kupidu* vandhutu vandhuttu vandhu
+
+# who may take it, and where to leave it
++guard +guards +watchman +watchmen +security +caretaker +wife +husband +mother +father +mummy +papa +receptionist +neighbour +neighbours +neighbor +neighbors +maid +housekeeping +leave +keep +put +hand +handover +give place drop +mailbox +letterbox +box +shelf +rack +shoe +bag +basket
++biwi +patni +maa +chowkidar +chaukidar +padosi +padosan +rakh +rakhna +rakhdo +rakhiye +rakhiyega +chhod +chod +chhodna +chodna +chhodiye +bahar +baahar
++माँ +मम्मी +पापा +पत्नी +गार्ड +चौकीदार +वॉचमैन +वाचमैन +सिक्योरिटी +पड़ोसी +पड़ोसियों +रख +रखना +रखिए +रखिएगा +रखें +छोड़ +छोड़ना +छोड़ें +छोड़िए +छोड़िएगा +बाहर
++அம்மா* +அப்பா* +மனைவி* +செக்யூரிட்டி* +வாட்ச்மேன்* +காவலாளி* +பக்கத்து +வைத்து +வைக்க* +வையுங்கள்* +வைங்க* +வச்சி* +வச்சு* +வெளியே* +வெளில
++pakkathu +vechidu* +vachidu* +vechutu +vachutu +vechu +vachu +vaiyunga* +veliya* +watchmen*
+
+# take care
++dog +dogs +careful +carefully +fragile +glass +breakable +gently +slowly +handle +beware +mask +sanitize +sanitizer +umbrella +rain +wet +dry +plastic +note +instruction +instructions +upright bites barks bite friendly
++kutta +kutte +kutton +sambhal +sambhalkar +sambhalke +dhyan +dhyaan +nazuk haath hath phekna phenkna phek +baarish +barish +geela kaat kaatta
++कुत्ता +कुत्ते +कुत्तों +संभाल +संभालकर +संभलकर +सँभालकर +ध्यान हाथ फेंकना फेंकिए +नाज़ुक +बारिश काटता काट
++நாய்* +கவனமா* +பத்திரமா* +உடையக்* +மழை* கடிக்கும் +naai +naay +kavanama +pathirama

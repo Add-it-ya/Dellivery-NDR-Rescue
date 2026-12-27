@@ -1,6 +1,7 @@
 """Asks an AI what a customer message means. The AI fills in the form and never writes to the customer.
 
-Reader   asks one AI service, and the other one if the first fails.
+Reader   asks one AI service, and the other one if the first fails. A second, much smaller question finds the
+         words for the courier. As a part of the first question it could change how all other messages are read.
 checked  removes everything the AI points at that is not in the message.
 """
 
@@ -13,9 +14,10 @@ from time import monotonic
 import httpx
 
 from app.dates import find_days, find_slot
-from app.form import Address, Asked, Form
+from app.form import Address, Asked, Form, NotePieces, Part
 
 INSTRUCTIONS = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8")
+NOTE_INSTRUCTIONS = Path(__file__).with_name("note_prompt.txt").read_text(encoding="utf-8")
 
 # What we asked the customer. Without it the AI cannot know what a plain "yes" answers.
 QUESTIONS: dict[Asked, str] = {
@@ -84,26 +86,37 @@ class Reader:
 
     def read(self, text: str, asked: Asked, language: str | None) -> tuple[Form | None, list[AiCall]]:
         """The filled-in form, or None if no service gave a usable answer. And every call we made."""
-        # Without "<" the text cannot close its own place and pretend to be our words.
-        sent = f"Our last question: {QUESTIONS[asked]}\n<message>{text.replace('<', ' ')}</message>"
+        sent = f"Our last question: {QUESTIONS[asked]}\n{_as_data(text)}"
         order = ["groq", "sarvam"] if language == "en" else ["sarvam", "groq"]
+        form, calls = self._first_answer(order, INSTRUCTIONS, sent, Form)
+        return form and checked(form, text, asked), calls
+
+    def find_note(self, text: str) -> tuple[list[str], list[AiCall]]:
+        """The instructions for the courier, as they stand in the message. Sarvam first, Groq has few free calls."""
+        sent = f"What should the courier read?\n{_as_data(text)}"
+        found, calls = self._first_answer(["sarvam", "groq"], NOTE_INSTRUCTIONS, sent, NotePieces)
+        return found.pieces if found else [], calls
+
+    def _first_answer(self, order: list[str], instructions: str, sent: str, shape: type[Part]):
+        """Ask one service after the other until one gives a usable answer. Also returns every call we made."""
         calls = []
         for service in order:
             if service in self._headers and monotonic() >= self._free_at[service]:
-                form, call = self._ask(service, sent)
+                answer, call = self._ask(service, instructions, sent, shape)
                 calls.append(call)
-                if form:
-                    return checked(form, text, asked), calls
+                if answer:
+                    return answer, calls
         return None, calls
 
-    def _ask(self, service: str, sent: str) -> tuple[Form | None, AiCall]:
+    def _ask(self, service: str, instructions: str, sent: str, shape: type[Part]) -> tuple[Part | None, AiCall]:
         """One call. We never try the same service twice, because a customer is waiting."""
+        schema = strict_schema(shape)
         body = {
             **SETTINGS[service],
-            "messages": messages(sent),
+            "messages": messages(sent, instructions),
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "form", "strict": True, "schema": strict_schema()},
+                "json_schema": {"name": "form", "strict": True, "schema": schema},
             },
             "temperature": 0,  # the same message should always get the same answer
             "max_tokens": 1000,
@@ -116,8 +129,8 @@ class Reader:
                 result = response.json()
                 answer = result["choices"][0]["message"]["content"] or ""
                 usage = result.get("usage") or {}
-                form = Form.model_validate_json(answer)
-                if form.model_fields_set != set(WRITING_ORDER):
+                form = shape.model_validate_json(answer)
+                if form.model_fields_set != set(schema["properties"]):
                     form, error = None, "BAD_ANSWER"  # an answer with gaps would look like "said nothing"
             else:
                 error = f"HTTP_{response.status_code}"
@@ -142,17 +155,24 @@ class Reader:
             self._free_at[service] = max(self._free_at[service], monotonic() + seconds)
 
 
-def messages(sent: str) -> list[dict]:
+def _as_data(text: str) -> str:
+    """Without "<" the text cannot close its own place and pretend to be our words."""
+    return f"<message>{text.replace('<', ' ')}</message>"
+
+
+def messages(sent: str, instructions: str = INSTRUCTIONS) -> list[dict]:
     """The rules with their examples, then the question. An AI that answers without thinking reads it better twice."""
     return [
-        {"role": "system", "content": INSTRUCTIONS},
+        {"role": "system", "content": instructions},
         {"role": "user", "content": f"{sent}\n\nThe same again:\n{sent}"},
     ]
 
 
-def strict_schema() -> dict:
+def strict_schema(shape: type[Part] = Form) -> dict:
     """The form as a JSON schema. The services want every field listed as required."""
-    schema = Form.model_json_schema()
+    schema = shape.model_json_schema()
+    if shape is not Form:
+        return schema
     schema["properties"] = {name: schema["properties"][name] for name in WRITING_ORDER}
     for part in (schema, *schema["$defs"].values()):
         part["required"] = list(part["properties"])

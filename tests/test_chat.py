@@ -80,8 +80,14 @@ class FakeReader:
         "अरे 72 नंबर है, 27 नहीं": Form(wants=["new_address"], language="hi"),
     }
 
+    notes = {}  # the pieces that the second question finds in a message. Tests add their own
+
     def __init__(self):
-        self.asked_about = []
+        self.asked_about, self.asked_for_note = [], []
+
+    def find_note(self, text):
+        self.asked_for_note.append(text)
+        return self.notes.get(text, []), []
 
     def read(self, text, asked, language):
         self.asked_about.append(text)

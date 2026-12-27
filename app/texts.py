@@ -235,6 +235,18 @@ TEXTS: dict[str, dict[Language, str]] = {
         "hinglish": "Address: {address}",
         "ta": "முகவரி: {address}",
     },
+    "line_note": {
+        "en": "Note for the courier: {note}",
+        "hi": "कूरियर के लिए नोट: {note}",
+        "hinglish": "Courier ke liye note: {note}",
+        "ta": "கூரியருக்கான குறிப்பு: {note}",
+    },
+    "note_left_out": {
+        "en": "We could not add your note for the courier. Please send it again in short, simple words, without names, phone numbers, addresses or payments.",
+        "hi": "आपका नोट कूरियर के लिए नहीं जोड़ा जा सका। कृपया उसे छोटे और आसान शब्दों में फिर से भेजें, बिना नाम, नंबर, पते या भुगतान के।",
+        "hinglish": "Aapka note courier ke liye add nahi ho paaya. Please ise chhote aur aasaan shabdon mein phir se bhejiye, bina naam, number, address ya payment ke.",
+        "ta": "உங்கள் குறிப்பைக் கூரியருக்குச் சேர்க்க முடியவில்லை. பெயர், போன் நம்பர், முகவரி, பணம் பற்றிய விவரங்கள் இல்லாமல், சுருக்கமான எளிய வார்த்தைகளில் மீண்டும் அனுப்புங்கள்.",
+    },
     "line_online": {
         "en": "Online payment: {amount}",
         "hi": "ऑनलाइन भुगतान: {amount}",

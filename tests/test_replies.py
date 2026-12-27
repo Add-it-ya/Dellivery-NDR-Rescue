@@ -27,9 +27,10 @@ KEYS_WITH = {
     "city old_city": "other_city",
     "address": "line_address",
     "items name": "parcel_is",
+    "note": "line_note",
     "": "hello stop_hint ask_address ask_house ask_landmark ask_pincode ask_other_pincode sunday too_far passed no_money_off bot unclear "
     "please_check is_this_right what_to_change done link_comes stopped thanks close_politely to_team saved_waiting "
-    "other_language menu menu_yes menu_no menu_again menu_back menu_cash menu_team address_example",
+    "other_language menu menu_yes menu_no menu_again menu_back menu_cash menu_team address_example note_left_out",
 }
 FACTS = {key: facts.split() for facts, keys in KEYS_WITH.items() for key in keys.split()}
 
@@ -50,6 +51,7 @@ EXAMPLE = {
     "address": "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, 400013",
     "name": "Lakshminarayanan",
     "items": "Bluetooth Earbuds",
+    "note": "The lift is not working, please use the stairs",
 }
 
 # The texts

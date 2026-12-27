@@ -72,7 +72,7 @@ def ask(state: State, question: Asked, now: datetime) -> list[Say]:
         case "change":
             return [("what_to_change", {})]
         case "confirm":
-            say = [("please_check", {})] + summary(wish) + [("is_this_right", {})]
+            say = [("please_check", {})] + summary(wish, state.note) + [("is_this_right", {})]
             if wish.other_day:
                 state.choices = ["yes", "other_day"]
                 say.append(("late_night", {"other_day": wish.other_day}))
@@ -99,21 +99,23 @@ def ask_with_numbers(state: State, now: datetime) -> list[Say]:
         }[state.asked]
     options.append(("person", ("menu_team", {})))
     state.choices = [choice for choice, _ in options]
-    say = summary(state.wish) if state.asked == "confirm" else []
+    say = summary(state.wish, state.note) if state.asked == "confirm" else []
     say.append(("menu", {}))
     for number, (_, (text, facts)) in enumerate(options, start=1):
         say.append((text, facts | {"number": number}))
     return say
 
 
-def summary(wish: Wish) -> list[Say]:
-    """The wish, one line for each part."""
+def summary(wish: Wish, note: str | None = None) -> list[Say]:
+    """The wish, one line for each part. The note is shown with the day, because it goes to the TMS with the booking."""
     lines = []
     if wish.address is not None:
         parts = (wish.address.line1, wish.address.landmark, wish.address.city, wish.address.pincode)
         lines.append(("line_address", {"address": ", ".join(part for part in parts if part)}))
     if wish.day:
         lines.append(("line_delivery", {"day": wish.day, "slot": wish.slot}))
+        if note:
+            lines.append(("line_note", {"note": note}))
     if wish.pay_online:
         lines.append(("line_online", {}))
     return lines

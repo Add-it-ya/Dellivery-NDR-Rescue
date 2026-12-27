@@ -52,6 +52,9 @@ class State(BaseModel):
     not_served: bool = False  # the last one was in a place we do not serve
     wish: Wish = Wish()  # not confirmed yet
     saving: Wish | None = None  # confirmed, and on its way to the TMS
+    note: str | None = None  # what the courier should know. It goes along with every booking of this chat
+    note_sent: bool = False  # only a booking can carry it, so after one it needs a person
+    note_left_out: bool = False  # their last message had a note that we may not pass on, see notes.py
     tms_late: bool = False  # the TMS has been silent for so long that the desk should look
 
     # What the TMS has accepted

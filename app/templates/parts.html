@@ -106,6 +106,7 @@
 {%- for day in form.days %}{% set _ = parts.append(day.word ~ " = " ~ day.means | replace("_", " ") ~ " (" ~ day.when ~ ")") %}{% endfor %}
 {%- for name, value in form.address.items() if value %}{% set _ = parts.append(name ~ " " ~ value) %}{% endfor %}
 {%- if form.slot %}{% set _ = parts.append(form.slot) %}{% endif %}
+{%- if form.note %}{% set _ = parts.append("note for the courier: " ~ form.note) %}{% endif %}
 {%- if form.answer != "none" %}{% set _ = parts.append("answer " ~ form.answer) %}{% endif %}
 {%- if form.manner != "normal" %}{% set _ = parts.append(form.manner | replace("_", " ")) %}{% endif %}
 {{- parts | join(", ") or "nothing" }}

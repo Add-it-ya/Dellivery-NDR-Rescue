@@ -67,7 +67,12 @@ def _same_as_the_last(session: DbSession, awb: str, action: str, payload: dict, 
         TmsWrite.status.in_(("pending", "done")),
     )
     last = session.scalar(same_kind.order_by(TmsWrite.id.desc()).limit(1))
-    return last if last and (last.action, last.payload) == (action, payload) else None
+    return last if last and (last.action, _without_note(last.payload)) == (action, _without_note(payload)) else None
+
+
+def _without_note(payload: dict) -> dict:
+    """The same day and time with another note is the same delivery. A second booking would send the courier twice."""
+    return {name: value for name, value in payload.items() if name != "note"}
 
 
 def is_late(write: TmsWrite) -> bool:
@@ -157,7 +162,8 @@ def _did_what_we_asked(write: TmsWrite, answer: dict) -> bool:
         return False
     match write.action:
         case "reattempt":
-            return answer.get("next_attempt") == {"date": write.payload["date"], "slot": write.payload["slot"]}
+            booked = answer.get("next_attempt") or {}  # the TMS writes the note only into the timeline of the parcel
+            return all(booked.get(field) == write.payload[field] for field in ("date", "slot"))
         case "address":
             address = answer.get("address") or {}
             return all(address.get(field) == value for field, value in write.payload.items())

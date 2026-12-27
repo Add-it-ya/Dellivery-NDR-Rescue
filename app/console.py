@@ -20,7 +20,7 @@ from app.intake import contact
 from app.login import from_our_site, logged_in
 from app.models import AiRequest, Brand, Conversation, Message, Ndr, OptOut, SiteChat, TmsWrite
 from app.pages import page
-from app.reader import INSTRUCTIONS
+from app.reader import INSTRUCTIONS, NOTE_INSTRUCTIONS
 from app.replies import say
 from app.state import BrandSettings, State
 from app.texts import TONES
@@ -233,7 +233,7 @@ def ai_log(request: Request, chat: str = "", p: int = 1) -> Response:
         total, failed = session.execute(
             select(func.count(), func.count(AiRequest.error)).select_from(AiRequest).where(*where)
         ).one()
-    facts = {"rows": rows, "total": total, "failed": failed, "instructions": INSTRUCTIONS}
+    facts = {"rows": rows, "total": total, "failed": failed, "instructions": INSTRUCTIONS, "about_note": NOTE_INSTRUCTIONS}
     return page(request, "ai_log.html", **facts, chat=chat, p=p, pages=_pages(total))
 
 

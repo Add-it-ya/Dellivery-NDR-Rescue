@@ -244,9 +244,20 @@ def mentions(text: str, want: str) -> bool:
     return MENTIONS[want].search(text.lower().replace("’", "'")) is not None
 
 
+def asks_for_person(text: str) -> bool:
+    plain = " " + " ".join(words_of(text))
+    return any(f" {start}" in plain for start in PHRASES["person"])
+
+
 def swears(text: str) -> bool:
     plain = " " + " ".join(words_of(text))
     return any(f" {start}" in plain for start in SWEARING)
+
+
+def is_rude(text: str) -> bool:
+    """Is an insult in it, also a mild one such as "useless"?"""
+    plain = " " + " ".join(word.replace("'", "") for word in words_of(text))
+    return any(f" {start}" in plain for start in ABUSE)
 
 
 def way_to_pay(text: str) -> str | None:
@@ -303,5 +314,5 @@ def read_roughly(text: str, masked: Masked) -> Form:
         slot=slot[0] if slot else None,
         slot_word=slot[1] if slot else None,
         address=address,
-        manner="abusive" if any(f" {start}" in plain for start in ABUSE) else "normal",
+        manner="abusive" if is_rude(text) else "normal",
     )

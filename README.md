@@ -30,6 +30,7 @@ Chats from the [test endpoints](#test-endpoints) are in the console too, with th
 | G2 Settings for each brand: tone, allowed actions, languages | Live |
 | Bonus: replies in Hindi and Tamil script | Live |
 | Bonus: a new pincode is checked with the TMS before it is saved | Live |
+| Bonus: a note for the courier, such as "leave it at the door", goes to the TMS with the booking | Live |
 | Bonus: voice call | To do |
 
 ## Run it on your computer
@@ -192,6 +193,7 @@ We play whole chats and look at the result in the TMS: the right change, exactly
 | Our 140 harder chats ([evals/hard_cases.jsonl](evals/hard_cases.jsonl)) | **93 (66%)** | 139 (99%) |
 | 77 chats written as a strict tester would, played on 26 December ([evals/jury_cases.jsonl](evals/jury_cases.jsonl)) | **56 (73%)** | 76 (99%) |
 | The same without any AI: samples / harder chats | 282 / not measured | 282 / 107 |
+| 25 chats about notes for the courier, 27 December ([evals/notes_cases.jsonl](evals/notes_cases.jsonl)) | **20 (80%)** | 23 (92%) |
 | 40 single messages kept aside, read by the AI, run once at the end | | 35 (88%) |
 
 **How to read this.** 93 of 140 is the score on chats the agent had never seen. We then fixed what we found, so 139 shows that known faults are gone, not that 99% of new chats go right. No test case was changed to get a better number. For new messages, 93 of 140 and 35 of 40 are the fairer numbers. This is why nothing is saved without a yes, and why unclear chats go to the desk.
@@ -209,6 +211,7 @@ python -m evals.run samples
 python -m evals.run hard
 python -m evals.run hard --rules
 python -m evals.run jury
+python -m evals.run notes
 ```
 
 Each run also writes its numbers into `app/eval_results.json`, and the page [Quality](https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app/quality) shows them by language and by outcome. The file holds no text of a chat.
@@ -223,6 +226,8 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 - A phone number is hidden before the AI sees it, also when it is written in words ("nine eight double seven"). Half in digits and half in words is not recognised as one number.
 - One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
 - A small town that is not on our list may be asked for twice.
+- A note for the courier can only go to the TMS together with a booking. If it comes later, a person has to tell the courier. The note is in the customer's own words and language. The AI can miss one, or take a complaint for one ("your driver used to leave it at the gate"). The customer sees the note, except in a message that also says yes. Without AI there are no notes.
+- In one of the 25 chats about notes our expected result was wrong. We corrected it, and both scores count the corrected one.
 - The settings of a brand cannot say "book only after the desk agrees". They can only take away address changes, online payment and returns.
 - The cost is a calculation, not a real bill. Only the tokens and the number of messages are counted.
 - The texts in Tamil and the STOP answers in other Indian languages were not yet checked by native speakers.
@@ -253,6 +258,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/rules.py` | Reads easy messages with word lists |
 | `app/masking.py`, `app/safe_words/` | Hides personal data before the AI sees a message, and finds the language |
 | `app/reader.py`, `app/prompt.txt`, `app/form.py` | Asks the AI to fill in the form, and checks it |
+| `app/notes.py`, `app/note_prompt.txt` | The note for the courier: asks the AI which words belong to it, and keeps private details out |
 | `app/decide.py`, `app/questions.py`, `app/state.py` | What to ask, what to save, and when the desk takes over |
 | `app/dates.py` | Turns "parso shaam" into a day and a time the TMS accepts |
 | `app/texts.py`, `app/replies.py` | All sentences to customers in 4 languages, and the check for promises of money |

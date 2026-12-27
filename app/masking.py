@@ -35,6 +35,8 @@ SAFE = {name: WordList(_read(name)) for name in ("en", "hinglish", "tamil_latin"
 LATIN_WORDS = sorted(SAFE["en"].words | SAFE["hinglish"].words)
 PLACES = WordList([word.lstrip("+") for word in _read("address_words")])
 STREETS = WordList([word[1:] for word in _read("address_words") if word.startswith("+")])
+NOTE_WORDS = WordList([word.lstrip("+") for word in _read("note_words")])
+NOTE_HINTS = WordList([word[1:] for word in _read("note_words") if word.startswith("+")])
 CITIES = set(
     "mumbai bombay delhi noida gurgaon gurugram bengaluru bangalore jaipur pune coimbatore lucknow hyderabad chennai madras "
     "patna kolkata ahmedabad surat nagpur indore bhopal kanpur thane kochi mysore mysuru madurai vizag vadodara nashik "

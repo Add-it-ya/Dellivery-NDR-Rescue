@@ -12,6 +12,7 @@ from datetime import date, datetime
 from app.dates import allowed_days, open_slots, plan_delivery
 from app.form import ONLY_QUESTIONS, Address, Asked, Day, Form
 from app.masking import has_landmark
+from app.notes import LONGEST_NOTE
 from app.questions import ask, ask_with_numbers, may_ask, next_question, saved_so_far, summary
 from app.replies import promises_money
 from app.state import BrandSettings, Say, State, Step, Wish, Write
@@ -90,7 +91,9 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
 
     fits = _take_answer(state, form.answer)
     notes = _take_wishes(state, form, ndr, now, served)
-    changed = state.wish != before.wish
+    notes += _take_note(state, form)
+    only_a_note = state.wish == before.wish  # or nothing new at all
+    changed = not only_a_note or state.note != before.note
     if state.returned and (changed or "delivery" in form.wants):
         return _to_team(state, "to_team")  # the parcel is on its way back, and only a person can stop that
     if state.paid_online and "pay_cash" in form.wants:
@@ -104,17 +107,22 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
         return Step(state, say + _to_team(state, "to_team").say)
     if before.asked == "pincode" and before.not_served and form.answer == "no" and not changed:
         return _to_team(state, "to_team")  # there is no other address, so the agent cannot help
-    if before.asked in ("confirm", "confirm_return") and not changed and "money_off" not in form.wants:
-        if form.answer == "yes":
+    if before.asked in ("confirm", "confirm_return") and only_a_note and "money_off" not in form.wants:
+        if form.answer == "yes":  # "yes, and leave it at the door": they need not read their own words before we save
             return _save(state, now)
         # "No, I mean Saturday", when we said Saturday, is not a no. Then we ask once more. The same for a return: the AI
         # fills in the same form for "no, it is not mine, return it" and "no, don't return it", and a return is final.
         same_again = form.slot or any(day.is_wanted for day in form.days) or "return" in form.wants
-        if form.answer == "no" and not same_again and state.misses + 1 < MAX_MISSES:
+        if form.answer == "no" and not same_again and not form.note and state.misses + 1 < MAX_MISSES:
             state.misses += 1
             return Step(state, say + ask(state, "change", now))
 
     question = next_question(state)
+    # The TMS takes a note only together with a booking, and booking the same time twice would send the courier twice.
+    if question == "nothing" and _note_needs_a_person(state):
+        return _to_team(state, "to_team")
+    if state.note != before.note and question != "confirm":  # otherwise it is in the summary
+        say.append(("line_note", {"note": state.note}))
     told = "parcel_details" in form.wants or ndr.get("courier_remark") == NOT_ORDERED
     if question == "confirm_return" != before.asked and not told:
         say += _whose_parcel(ndr)  # the last chance to notice that somebody at home wants it
@@ -172,7 +180,7 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
         state.returned = True
         say.append(("returned", {}))
     elif wish != Wish():
-        say += [("done", {})] + summary(wish)
+        say += [("done", {})] + summary(wish, state.note)
     if wish.pay_online:
         state.paid_online = True
         say.append(("link_comes", {}))
@@ -182,7 +190,10 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
             say.append(("keep_cash", {}))
     if state.stopped:
         return Step(state, say + [("stopped", {})])
-    return Step(state, say + ask(state, next_question(state), now))
+    question = next_question(state)
+    if question == "nothing" and _note_needs_a_person(state):
+        return Step(state, say + _to_team(state, "to_team").say)
+    return Step(state, say + ask(state, question, now))
 
 
 def tms_is_late(state: State) -> Step:
@@ -205,7 +216,7 @@ def no_answer(state: State, now: datetime) -> Step:
 
 
 def _wants_something(form: Form) -> bool:
-    return bool(form.days or form.slot or form.address != Address() or set(form.wants) - ONLY_QUESTIONS)
+    return bool(form.days or form.slot or form.note or form.address != Address() or set(form.wants) - ONLY_QUESTIONS)
 
 
 def _info(state: State, form: Form, ndr: dict) -> list[Say]:
@@ -291,6 +302,21 @@ def _take_wishes(state: State, form: Form, ndr: dict, now: datetime, served: boo
     return notes
 
 
+def _take_note(state: State, form: Form) -> list[Say]:
+    """A second note is added to the first one. After a no it takes its place."""
+    if form.note and form.note not in (state.note or ""):
+        first = None if form.answer == "no" or state.asked == "change" else state.note
+        both = f"{first}, {form.note}" if first else form.note
+        state.note, state.note_sent = both if len(both) <= LONGEST_NOTE else form.note, False
+    state.note_left_out = form.note_left_out
+    return [("note_left_out", {})] if form.note_left_out else []
+
+
+def _note_needs_a_person(state: State) -> bool:
+    """For when everything is booked. No other booking follows that could take the note to the courier."""
+    return not state.returned and (state.note_left_out or state.note is not None and not state.note_sent)
+
+
 def _take_day(state: State, days: list[Day], slot: str | None, now: datetime) -> list[Say]:
     """ "Evening" alone changes the time of the day we already talk about, and "Friday" alone the day."""
     wish = state.wish
@@ -347,10 +373,16 @@ def _save(state: State, now: datetime) -> Step:
     # From here on a second yes finds no open question, so it cannot save the wish twice.
     state.saving, state.wish = wish, Wish()
     state.asked, state.choices, state.misses = "nothing", [], 0
-    return Step(state, writes=_writes(wish))
+    return Step(state, writes=_writes(state, wish))
 
 
-def _writes(wish: Wish) -> list[Write]:
+def booking(state: State, day: date, slot: str) -> Write:
+    """A new delivery, with the note for the courier if there is one."""
+    state.note_sent = True
+    return "reattempt", {"date": day.isoformat(), "slot": slot} | ({"note": state.note} if state.note else {})
+
+
+def _writes(state: State, wish: Wish) -> list[Write]:
     if wish.send_back:
         return [("rto", {"reason": "Customer confirmed the return in chat"})]
     writes = []
@@ -359,7 +391,7 @@ def _writes(wish: Wish) -> list[Write]:
     if wish.pay_online:
         writes.append(("payment-mode", {"mode": "prepaid"}))
     if wish.day:  # last, because a booking closes the case in the TMS
-        writes.append(("reattempt", {"date": wish.day.isoformat(), "slot": wish.slot}))
+        writes.append(booking(state, wish.day, wish.slot))
     return writes
 
 
@@ -376,7 +408,7 @@ def _stop(state: State, form: Form, now: datetime) -> Step:
         wish = Wish(day=plan.day, slot=plan.slot)
     state.saving, state.wish = wish, Wish()
     state.asked, state.choices, state.stopped = "nothing", [], True
-    return Step(state, writes=_writes(wish) + [("opt-out", {})])
+    return Step(state, writes=_writes(state, wish) + [("opt-out", {})])
 
 
 def _to_team(state: State, text: str) -> Step:

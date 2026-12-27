@@ -35,7 +35,7 @@ Example: "Rohan ghar par nahi hai, parso shaam ko bhej do" (Rohan is not at home
 1. **Save.** The message is stored first (`chat.py`). If this person has said STOP before, nothing more happens. Each chat handles one message at a time.
 2. **Read without AI.** Word lists try first (`rules.py`). They answer only if they know every word. "Yes" or "kal shaam" ends here.
 3. **Hide personal data.** "Rohan" is on no list of harmless words, so it is replaced (`masking.py`). The AI sees `[UNKNOWN1] ghar par nahi hai, parso shaam ko bhej do`.
-4. **Ask the AI.** It fills in a fixed form: day word, time, address parts, wishes (`reader.py`). Code removes every day, time and address part that is not in the message.
+4. **Ask the AI.** It fills in a fixed form: day word, time, address parts, wishes (`reader.py`). Code removes every day, time and address part that is not in the message. Only if a word such as "door" or "guard" is in it, a second small question looks for a note for the courier (`notes.py`). The note has only the customer's own words, and no hidden word, payment or insult.
 5. **Decide.** Code turns "parso" into a date in India time (`dates.py`) and picks the next step (`decide.py`). Here it shows the date and asks "is this right?". Nothing goes to the TMS yet.
 6. **The customer says yes.** The new state of the chat and the change for the TMS are saved together, in one transaction (`writes.py`).
 7. **Send.** The change goes to the TMS with its key. We compare the answer with what we asked for.

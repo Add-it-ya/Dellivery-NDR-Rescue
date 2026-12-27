@@ -64,6 +64,7 @@
     {% if state.returned %}<p>The parcel goes back to {{ ndr.brand }}.</p>
     {% elif state.booked %}<p class="big">{{ state.booked[0].strftime("%A, %d %B") }}, {{ state.booked[1] }}</p>
     {% else %}<p>No new delivery is booked.</p>{% endif %}
+    {% if state.note %}<p>Note for the courier: <span dir="auto">{{ state.note }}</span>{% if not state.note_sent %} (not in the TMS){% endif %}</p>{% endif %}
     {% if state.saving and state.saving.day %}<p class="note">Waiting for the TMS: {{ state.saving.day.strftime("%A, %d %B") }}, {{ state.saving.slot }}</p>{% endif %}
     {% if status == "person" %}
     <form method="post" action="/console/chats/{{ chat.id }}/booking" class="inline">
