@@ -17,7 +17,9 @@ templates = Jinja2Templates(Path(__file__).with_name("templates"))
 
 HEADERS = {
     # The second wall behind the escaping: the browser runs only the scripts that our own server sends as files.
-    "Content-Security-Policy": "default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    # Only the call in the browser talks to another server, the one of Bolna.
+    "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss://webcall.bolna.ai; form-action 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'",
     "Cache-Control": "no-store",  # pages with personal data must not stay in the browser after logging out
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",

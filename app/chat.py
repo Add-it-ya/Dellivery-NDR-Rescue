@@ -14,19 +14,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session as DbSession
 
-from app import rules
+from app import cost, rules
 from app.accounts import client_for
 from app.brands import settings_of
 from app.config import settings
 from app.dates import delivery_times, find_slot, named_day, now_ist
 from app.db import Session, utcnow
-from app.decide import after_saving, decide, digits_of, no_answer, pick, start, tms_is_late
+from app.decide import after_saving, decide, digits_of, no_answer, on_the_phone, pick, start, start_call, tms_is_late
 from app.form import ONLY_QUESTIONS, Address, Day, Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
-from app.replies import promises_money, say
-from app.state import BrandSettings, State, Step, Wish
+from app.replies import promises_money, say, say_on_call
+from app.state import BrandSettings, Call, State, Step, Wish
 from app.tms import PATIENCE, TmsClient, TmsRejected, TmsUnavailable
 from app.writes import is_late, queue_write, send_parcel
 
@@ -78,11 +78,14 @@ def start_chat(
         return chat.id, _answer(session, chat, step)
 
 
-def customer_says(conversation_id: str, text: str, use_ai: bool = True, patience: float = PATIENCE) -> list[str]:
+def customer_says(
+    conversation_id: str, text: str, use_ai: bool = True, patience: float = PATIENCE, call: Call | None = None
+) -> list[str]:
     """Handle one customer message from start to end. Returns our answer: one message, or none.
 
     `use_ai` is False when the visitors of our own page have used up the AI of the day. `patience` is how many
     seconds we wait for the TMS to accept a change, before we answer that we are still saving it.
+    `call` is given when the message was spoken on the phone, see voice.py.
     """
     with _lock_of(conversation_id):  # one message at a time in each chat
         with Session.begin() as session:
@@ -94,26 +97,43 @@ def customer_says(conversation_id: str, text: str, use_ai: bool = True, patience
                 chat.status = "stopped"  # they may have said it in a chat about another parcel
                 return []
         try:
-            return _handle(chat, message, use_ai, patience)
+            return _handle(chat, message, use_ai, patience, call)
         except Exception:  # whatever went wrong, the customer still gets an answer
             log.exception("Chat %s has a problem. A person takes over.", conversation_id)
             with Session.begin() as session:
                 chat = session.get_one(Conversation, conversation_id)
-                state = State.model_validate(chat.state).model_copy(update={"with_team": True})
+                state = State.model_validate(chat.state).model_copy(
+                    update={"with_team": True, "on_call": call is not None}
+                )
                 return _answer(session, chat, Step(state, [("to_team", {})]))
 
 
-def _handle(chat: Conversation, message: Message, use_ai: bool, patience: float) -> list[str]:
+def _handle(chat: Conversation, message: Message, use_ai: bool, patience: float, call: Call | None) -> list[str]:
     # The AI and the TMS can take seconds, so no database connection is kept open here.
+    if call is None and chat.state["asked"] == "anything_else":
+        chat.state = chat.state | {"asked": "nothing"}  # we asked it on the phone, and now they write
     state = State.model_validate(chat.state)
+    hello = call is not None and rules.says_hello(message.text)
+    no_calls = call is not None and rules.says_no_calls(message.text)
     if not state.person_writing:
-        state, form, language = _understand(chat, message.text, use_ai)
-    elif rules.says_stop(message.text):  # a STOP always works
+        state, form, language = _understand(chat, message.text, use_ai and not hello)
+    elif rules.says_stop(message.text) or no_calls:  # a STOP always works
         form, language = Form(wants=["stop_messages"]), chat.lang
     else:
         return []  # the person at the desk reads it and answers
+    state.on_call = call is not None
+    if call:
+        language = chat.lang  # the chat goes on in the language they write
+        if call.cut_in:
+            form.answer = "none"  # they had not heard our question, so a yes or a no does not answer it
+        elif state.asked == "anything_else" and form.answer == "none" and not hello:
+            form.answer = "yes"  # "What colour is it?" fits no field of the form, but it is a question
+        if no_calls:
+            form.wants.append("stop_messages")
     client = client_for(chat.account)
     step = decide(state, form, chat.ndr, now_ist(), _is_served(client, form))
+    if call:
+        step = on_the_phone(step, call, hello)
     theirs, language = language, _we_write(state.brand, language)
     if theirs != language and step.say and not state.told_languages:  # once, in their own language
         step.state.told_languages = True
@@ -177,6 +197,7 @@ def tell_waiting_customers() -> None:
             try:
                 with Session.begin() as session:
                     chat = session.get_one(Conversation, conversation_id)
+                    chat.state = chat.state | {"on_call": False}  # a late answer is written, the call is over
                     if chat.waiting_for and _tell_result(session, chat) is None:
                         _call_desk_if_late(session, chat)
             finally:
@@ -212,7 +233,26 @@ def customer_is_silent(conversation_id: str, since: datetime | None = None) -> l
             return []  # they answered while we waited for the lock
         if chat.status != "open":
             return []
-        return _answer(session, chat, no_answer(State.model_validate(chat.state), now_ist()))
+        state = State.model_validate(chat.state).model_copy(update={"on_call": False})  # we write, we do not speak
+        return _answer(session, chat, no_answer(state, now_ist()))
+
+
+# The phone call
+
+
+def begin_call(conversation_id: str) -> str:
+    """Returns the first sentence of the call, or an empty text if this customer must not be called.
+
+    There is one call for each chat, and none if it could bring the cost of this customer over our goal.
+    """
+    too_dear = cost.of_chat(conversation_id) + cost.CALL > cost.GOAL
+    with _lock_of(conversation_id), Session.begin() as session:
+        chat = session.get_one(Conversation, conversation_id)
+        called = session.scalars(select(Event.detail).where(Event.awb == chat.awb, Event.kind == "called"))
+        if chat.status != "open" or too_dear or {"conversation": chat.id} in called:
+            return ""
+        session.add(Event(awb=chat.awb, kind="called", detail={"conversation": chat.id}))
+        return "".join(_answer(session, chat, start_call(State.model_validate(chat.state), now_ist())))
 
 
 # When a person at the desk writes
@@ -368,6 +408,10 @@ def _with_real_words(days: list[Day], hidden: dict[str, str]) -> list[Day]:
 
 def _correct(form: Form, text: str, state: State) -> None:
     """Mistakes that the AI really made in our tests, and that would save something wrong."""
+    if away := list(rules.AWAY_UNTIL.finditer(text)):  # "kal tak ghar nahi hu, uske baad lao" is not tomorrow
+        rest = text[away[-1].end() :]
+        form.days = [day for day in form.days if day.word in rest and day.means != "later"]
+        form.slot = (find_slot(rest) or [None])[0]
     if not any(day.is_wanted for day in form.days):
         # "फ़ोन बंद था। कल शाम को भेज दीजिए": the AI can take कल for yesterday, but the second part alone is clear.
         parts = [rules.read_simple(part, state.asked) for part in re.split(r"[.,!?।\n]", text)]
@@ -434,12 +478,17 @@ def _answer(session: DbSession, chat: Conversation, step: Step) -> list[str]:
     lines = []
     for text, facts in step.say:
         facts = {"brand": chat.ndr["brand"], "amount": chat.ndr["cod_amount"]} | facts
+        if step.state.on_call:
+            lines.append(say_on_call(text, step.state.spoken.count(text), **facts))
+            step.state.spoken.append(text)
+            continue
         number = f"{facts.pop('number')}. " if "number" in facts else ""
         lines.append(number + say(text, facts.pop("lang", chat.lang), step.state.brand.tone, **facts))
     answer = "\n".join(lines)
     if promises_money(answer):  # our own texts never do, but we repeat the customer's address
         log.error("Blocked an answer in chat %s", chat.id)
-        step.state.with_team, answer = True, say("to_team", chat.lang)
+        step.state.with_team = True
+        answer = say_on_call("to_team") if step.state.on_call else say("to_team", chat.lang)
 
     _remember(session, chat, step.state)
     if not answer:

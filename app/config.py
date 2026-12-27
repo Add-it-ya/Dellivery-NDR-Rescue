@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     eval_enabled: bool = False
     secret_key: SecretStr = SecretStr("")
 
+    # The phone call. Bolna shows voice_key when it asks our agent what to say. If one of these three is missing, there
+    # are no calls. To call phones, Bolna also needs our own number there and the agent that says the code.
+    voice_key: SecretStr = SecretStr("")
+    bolna_api_key: SecretStr = SecretStr("")
+    bolna_agent: str = ""
+    bolna_code_agent: str = ""
+    bolna_number: str = ""
+
     # The demo login of the console. It is in the README, so it protects sandbox data only.
     console_user: str = "desk"
     console_password: SecretStr = SecretStr(DEMO_PASSWORD)

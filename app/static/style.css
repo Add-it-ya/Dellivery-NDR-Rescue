@@ -140,6 +140,9 @@ body:has(.talk) { display: flex; flex-direction: column; height: 100vh; height: 
 .quick .say { border-radius: 14px; text-align: left; font-weight: 400; }
 .quick .say::before { content: "Say: "; opacity: .75; }
 .quick form:last-child button { border-style: dashed; font-weight: 400; }
+.call { margin: 0 .75rem .5rem; padding: .7rem .9rem; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px #0003; font-size: .9rem; }
+.call h2 { font-size: 1.1rem; margin-bottom: .3rem; } .call p { margin: 0 0 .5rem; } .call summary { cursor: pointer; width: fit-content; padding: .5rem .9rem; border: 1px solid var(--main); border-radius: 8px; color: var(--main); font-weight: 600; } .call details { margin-top: .5rem; } .call details p { margin-top: .5rem; } .call form { margin: .5rem 0 0; } .call .inline form { margin: 0; }
+.tip:empty { display: none; }
 .talk .note { margin: 0 .75rem .5rem; }
 .talk .compose { padding: .5rem .6rem; background: #f3f0ea; }
 .talk textarea { font-size: 16px; border-radius: 20px; padding: .55rem .95rem; resize: none; field-sizing: content; max-height: 7.5rem; border-color: transparent; outline-width: 2px; outline-color: var(--main); outline-offset: 0; }

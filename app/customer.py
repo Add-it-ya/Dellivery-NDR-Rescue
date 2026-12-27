@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
+from app import calls
 from app.accounts import client_for
 from app.brands import PLAYED, SANDBOX_BRAND, known_brands
 from app.cards import CARDS
@@ -31,7 +32,7 @@ from app.decide import OPENINGS
 from app.form import Language
 from app.intake import take_in
 from app.login import from_our_site
-from app.models import AiRequest, Conversation, Message, Ndr, SiteChat
+from app.models import AiRequest, CallNumber, Conversation, Message, Ndr, SiteChat
 from app.pages import page
 from app.rules import says_stop
 from app.spare import open_spare_chat
@@ -47,6 +48,10 @@ MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 NEW_CHATS = [(MINUTE, 4, 6), (HOUR, 20, 60)]
 MESSAGES = [(MINUTE, 15, 40), (HOUR, 200, 600)]
 AI_QUESTIONS = [(DAY, 100, 300)]  # 300 cost about 11 rupees. After that only our word lists read
+
+# What the page of a chat can tell about a click that did not work. The words are in chat.html
+PROBLEMS = {"busy": 429, "too_many_calls": 429, "not_agreed": 400, "bad_number": 400, "not_this_number": 400,
+            "wrong_code": 400, "no_call": 503}  # fmt: skip
 
 # One request can wait more than a minute for a slow TMS. The server works on 40 requests at once, and
 # customers here may use only 10 of them. So the test endpoints and the console always find a free one.
@@ -101,16 +106,22 @@ def chat_page(request: Request, chat_id: str, problem: str = "") -> Response:
         chat = session.get_one(Conversation, chat_id)
         messages = select(Message).where(Message.conversation_id == chat_id).order_by(Message.id)
         messages = session.scalars(messages).all()
+        call = calls.call_of(session, chat_id)
+        number = session.scalar(select(CallNumber).where(CallNumber.conversation_id == chat_id))
     state, card = State.model_validate(chat.state), CARDS.get(chat.ndr.get("card"))
     facts = {"chat": chat, "messages": messages, "state": state, "problem": problem, "standard": BrandSettings()}
+    facts |= {"call": call, "number": number, "calls": calls.ready(), "phones": calls.phones_ready()}
     if card:
         facts["next_message"] = card.next_message(state.asked, [message.text for message in messages], now_ist())
-    return page(request, "chat.html", status_code=429 if problem else 200, card=card, **facts)
+    return page(request, "chat.html", status_code=PROBLEMS.get(problem, 200), card=card, **facts)
 
 
 @router.post("/chat/{chat_id}")
-def write(request: Request, chat_id: str, text: str = Form("")) -> Response:
-    """An empty message means that the customer did not answer for an hour, as in the test endpoints."""
+def write(request: Request, chat_id: str, text: str = Form(""), hours: int = Form(1)) -> Response:
+    """An empty message means that the customer did not answer for an hour, as in the test endpoints.
+
+    After more `hours` the reminder is over too, and we call.
+    """
     with _place() as free:
         with Session() as session:
             visitor = _owner(session, chat_id)
@@ -122,8 +133,61 @@ def write(request: Request, chat_id: str, text: str = Form("")) -> Response:
         if text.strip():
             customer_says(chat_id, text, use_ai, patience=10)  # the page shows a later answer by itself
         else:
-            customer_is_silent(chat_id)
+            _stay_silent(chat_id, visitor, hours)
     return RedirectResponse(f"/chat/{chat_id}", 303)
+
+
+@router.post("/chat/{chat_id}/accept")
+def accept(chat_id: str) -> dict:
+    """The page rings, and the visitor accepts the call. Bolna's script in the browser asks for this."""
+    with _place() as free:
+        with Session() as session:
+            _owner(session, chat_id)
+        session_of_bolna = calls.accept(chat_id) if free else None
+    if session_of_bolna is None:
+        raise HTTPException(409, "There is no call to accept.")
+    return session_of_bolna
+
+
+@router.post("/chat/{chat_id}/decline")
+def decline(chat_id: str) -> Response:
+    with Session() as session:
+        _owner(session, chat_id)
+    calls.decline(chat_id)
+    return RedirectResponse(f"/chat/{chat_id}", 303)
+
+
+@router.post("/chat/{chat_id}/phone")
+def phone(request: Request, chat_id: str, number: str = Form(""), agreed: bool = Form(False)) -> Response:
+    """The visitor wants the call on their phone. First we call it once and say a code."""
+    with _place() as free:
+        with Session() as session:
+            visitor = _owner(session, chat_id)
+        if not calls.phones_ready():
+            raise HTTPException(404)
+        problem = "busy" if not free else "not_agreed" if not agreed else calls.send_code(chat_id, visitor, number)
+    if problem:
+        return chat_page(request, chat_id, problem)
+    return RedirectResponse(f"/chat/{chat_id}", 303)
+
+
+@router.post("/chat/{chat_id}/code")
+def code(request: Request, chat_id: str, code: str = Form("")) -> Response:
+    with Session() as session:
+        _owner(session, chat_id)
+    if not calls.confirm(chat_id, code):
+        return chat_page(request, chat_id, "wrong_code")
+    return RedirectResponse(f"/chat/{chat_id}", 303)
+
+
+def _stay_silent(chat_id: str, visitor: str, hours: int) -> None:
+    """The first hour of silence brings the reminder, the second one the call. Without a call the desk takes over."""
+    with Session() as session:
+        reminded = session.get_one(Conversation, chat_id).state["reminded"]
+    if not reminded:
+        customer_is_silent(chat_id)
+    if (reminded or hours > 1) and not calls.ring(chat_id, visitor):
+        customer_is_silent(chat_id)
 
 
 def _open_chat(visitor: str, reason: str, lang: str, brand: str) -> tuple[str | None, str]:

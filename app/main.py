@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from app import console, customer, eval_api, login
+from app import calls, console, customer, eval_api, login, voice
 from app.accounts import OWN_KEY, cipher, client_for, forget_old_keys
 from app.chat import follow_up_silent_customers, tell_waiting_customers
 from app.config import settings
@@ -30,7 +30,10 @@ intake = Intake(client_for("own"))
 JOBS = [
     lambda: send_due(client_for),
     tell_waiting_customers,  # after send_due, because it tells customers what send_due achieved
+    calls.follow_calls,
+    calls.call_silent_customers,  # before the next job, because that one gives the silent ones to the desk
     follow_up_silent_customers,
+    calls.forget_numbers,
     lambda: forget_old_keys(utcnow() - timedelta(days=7)),
 ]
 if OWN_KEY:
@@ -65,6 +68,8 @@ app.include_router(console.router)
 if settings.eval_enabled:
     cipher()  # if SECRET_KEY is missing, fail now and not when the first tester comes
     app.include_router(eval_api.router)
+if settings.voice_key.get_secret_value():  # without a key there are no phone calls
+    app.include_router(voice.router)
 
 
 @app.post("/webhooks/ndr")

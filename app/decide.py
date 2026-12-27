@@ -14,7 +14,7 @@ from app.form import ONLY_QUESTIONS, Address, Asked, Day, Form
 from app.masking import has_landmark
 from app.questions import ask, ask_with_numbers, may_ask, next_question, saved_so_far, summary
 from app.replies import promises_money
-from app.state import BrandSettings, Say, State, Step, Wish, Write
+from app.state import BrandSettings, Call, Say, State, Step, Wish, Write
 
 NOT_ORDERED = "Customer says not ordered"  # a remark of the courier
 MAX_MISSES = 3  # the third time we get nowhere, or get a pincode we cannot use, a person takes over
@@ -80,7 +80,7 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if "stop_messages" in form.wants:
         return _stop(state, form, now)
     if "person" in form.wants:
-        return _to_team(state, "to_team")
+        return _to_team(state, "helpdesk" if state.asked == "anything_else" else "to_team")
     if "already_paid" in form.wants and not state.paid_online:
         return _to_team(state, "to_team")  # the TMS still wants cash, and nobody may ask for the money twice
     if form.language == "other":
@@ -96,6 +96,8 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
     if state.paid_online and "pay_cash" in form.wants:
         return _to_team(state, "to_team")  # the TMS cannot switch back to cash
 
+    if before.asked == "anything_else" and not changed:
+        return _anything_else(state, form, now)
     say = _info(state, form, ndr)
     if left := _left_to_desk(state):
         return Step(state, say + (left if not before.with_team else []))
@@ -112,6 +114,7 @@ def decide(state: State, form: Form, ndr: dict, now: datetime, served: bool | No
         same_again = form.slot or any(day.is_wanted for day in form.days) or "return" in form.wants
         if form.answer == "no" and not same_again and state.misses + 1 < MAX_MISSES:
             state.misses += 1
+            say += [("no_problem", {})] if state.on_call else []
             return Step(state, say + ask(state, "change", now))
 
     question = next_question(state)
@@ -182,13 +185,37 @@ def after_saving(state: State, results: list[tuple[str, str | None]], now: datet
             say.append(("keep_cash", {}))
     if state.stopped:
         return Step(state, say + [("stopped", {})])
-    return Step(state, say + ask(state, next_question(state), now))
+    question = next_question(state)
+    if state.on_call and question == "nothing":
+        question = "nothing" if state.last_answer else "anything_else"
+    return Step(state, say + ask(state, question, now))
 
 
 def tms_is_late(state: State) -> Step:
     """The TMS has not answered for half an hour. The chat goes to the desk until it does, and we go on trying."""
     say = [] if state.with_team else [("to_team", {})]
     return Step(state.model_copy(update={"tms_late": True}), say)
+
+
+def start_call(state: State, now: datetime) -> Step:
+    """We phone the customer and ask for a new day. What they had not confirmed in the chat is forgotten."""
+    state = state.model_copy(deep=True)
+    state.on_call, state.spoken, state.wish, state.misses = True, [], Wish(), 0
+    return Step(state, [("open_call", {})] + ask(state, "day", now))
+
+
+def on_the_phone(step: Step, call: Call, hello: bool) -> Step:
+    """The same decision as in the chat, but nobody can read our question again, and every half minute costs money."""
+    step.state.last_answer = call.time_is_up
+    if call.time_is_up and step.state.asked == "anything_else":
+        step.state.asked = "nothing"  # the day is booked, so nobody has to go on
+        return Step(step.state, [("bye", {})])
+    if call.time_is_up and step.state.asked != "nothing":  # after a yes there is no open question
+        return _to_team(step.state, "out_of_time")
+    why = "cut_off" if call.cut_in else "here" if hello else "unclear"
+    return Step(
+        step.state, [(why, {}) if text == "unclear" else (text, facts) for text, facts in step.say], step.writes
+    )
 
 
 def no_answer(state: State, now: datetime) -> Step:
@@ -370,7 +397,7 @@ def _stop(state: State, form: Form, now: datetime) -> Step:
     wish = Wish()
     if form.answer == "yes" and state.asked in ("confirm", "confirm_return"):
         wish = state.wish
-    elif "return" in form.wants and "return" in state.brand.actions and not state.returned:
+    elif "return" in form.wants and "return" in state.actions and not state.returned:
         wish = Wish(send_back=True)
     elif exact and not _is_booked(state, Wish(day=plan.day, slot=plan.slot)):
         wish = Wish(day=plan.day, slot=plan.slot)
@@ -387,12 +414,12 @@ def _to_team(state: State, text: str) -> Step:
 
 
 def _left_to_desk(state: State) -> list[Say]:
-    """What the customer wants, but their brand does not let the agent do. The answer says so, and a person helps.
+    """What the customer wants, but the agent may not do, see State.actions. The answer says so, and a person helps.
 
     Such a wish is forgotten, so the customer can still go on without it. Only a new address stays, because
     we must not book a delivery to the old one. It goes when the customer says that the old one is right.
     """
-    wish, allowed, say = state.wish, state.brand.actions, []
+    wish, allowed, say = state.wish, state.actions, []
     if wish.address is not None and "address" not in allowed:
         say.append(("team_address", {}))
     if wish.pay_online and "pay_online" not in allowed:
@@ -414,14 +441,26 @@ def _close(state: State) -> Step:
     return Step(state, say)
 
 
+def _anything_else(state: State, form: Form, now: datetime) -> Step:
+    """The day is booked, and we asked on the phone if there is anything else. After the answer the call ends."""
+    more = set(form.wants) - {"delivery", "same_address"}
+    if more or form.answer == "yes" and not form.days:  # "yes, Monday" only says the day once more
+        return _to_team(state, "helpdesk")
+    if form.answer == "none" and not form.days:  # they did not hear our question
+        return Step(state, [("unclear", {})] + ask(state, "anything_else", now))
+    return Step(state, ask(state, "nothing", now))
+
+
 def _no_progress(state: State, form: Form, say: list[Say], now: datetime) -> Step:
     """The message did not bring us further. Repeat the question, then offer numbers, then a person."""
-    if "money_off" in form.wants and state.asked not in ("confirm", "confirm_return", "nothing"):
+    if "money_off" in form.wants and state.asked not in ("confirm", "confirm_return", "anything_else", "nothing"):
         return Step(state, say + ask(state, "deliver_or_return", now))
     if say:  # we answered their question, so now they can answer ours
         return Step(state, say + ask(state, state.asked, now))
     if state.asked == "nothing" and form.answer == "yes" and not state.with_team:
         return Step(state, [("saved_waiting" if state.saving else "thanks", {})])
+    if state.asked == "nothing" and state.on_call and not state.with_team:
+        return Step(state, [("bye", {})])  # "namaskar, I hang up now" is no problem for the desk
 
     state.misses += 1
     if state.with_team or state.misses >= MAX_MISSES:
@@ -430,7 +469,7 @@ def _no_progress(state: State, form: Form, say: list[Say], now: datetime) -> Ste
         return Step(state, [("off_topic", {})] + ask(state, state.asked, now))
     if state.asked == "nothing":
         return Step(state, saved_so_far(state))
-    if state.misses > 1:
+    if state.misses > 1 and not state.on_call:
         return Step(state, ask_with_numbers(state, now))
     understood = form.answer != "none" or _wants_something(form)
     return Step(state, ([] if understood else [("unclear", {})]) + ask(state, state.asked, now))

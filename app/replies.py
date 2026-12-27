@@ -9,7 +9,7 @@ import unicodedata
 from datetime import date
 
 from app.form import Language, Slot, Tone
-from app.texts import TEXTS, TONES
+from app.texts import CALL, TEXTS, TONES
 
 WEEKDAYS = {
     "en": "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(),
@@ -44,10 +44,20 @@ MONEY_WORDS = re.compile(
 )
 
 
+def say_on_call(key: str, said: int = 0, **facts) -> str:
+    """One text for the ear, always in Hindi. `said` is how often we said it on this call: then we use other words."""
+    texts = CALL[key]
+    return _with_facts(texts[said % len(texts)], "hi", facts)
+
+
 def say(key: str, lang: Language, tone: Tone = "neutral", **facts) -> str:
     """One text with its facts put in. An unknown key or a missing fact raises an error."""
     texts = TEXTS | TONES[tone]
     text = texts[key][lang].replace(TEXTS["hello"][lang], texts["hello"][lang])  # every first message begins with it
+    return _with_facts(text, lang, facts)
+
+
+def _with_facts(text: str, lang: Language, facts: dict) -> str:
     needed = re.findall(r"{(\w+)}", text)
     return text.format(**{name: _fact_text(name, facts[name], lang) for name in needed})
 
