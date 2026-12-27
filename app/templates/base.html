@@ -7,7 +7,7 @@
   <title>{% block title %}NDR Rescue{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css?{{ started }}">
   <link rel="icon" href="/static/icon.svg">
-  <script src="/static/live.js?{{ started }}" defer></script>
+  <script src="/static/live.js?{{ started }}" defer></script>{% block scripts %}{% endblock %}
 </head>
 <body>
 {% macro nav(address, name) %}<a href="{{ address }}"{% if tab == name %} aria-current="page"{% endif %}>{{ name }}</a>{% endmacro %}

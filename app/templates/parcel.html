@@ -117,6 +117,8 @@
         {% if line.understood %}<br><span class="soft">Understood: {{ understood(line.understood) }}</span>{% endif %}
       {% elif line.kind == "write" %}<b>Change saved with its key</b> {{ ACTIONS[line.action] }} {{ what(line.payload) }}<br><code>{{ line.key }}</code>
       {% elif line.kind.startswith("tms_") %}<b>TMS: {{ {"tms_done": "accepted", "tms_rejected": "refused", "tms_waiting": "no answer, we try again", "tms_gave_up": "no answer, we gave up"}[line.kind] }}</b> {{ ACTIONS[line.action] }}, {{ line.tries }} {{ "try" if line.tries == 1 else "tries" }}{% if line.error %}, {{ line.error }}{% endif %}
+      {% elif line.kind == "called" %}<b>We called the customer</b>
+      {% elif line.kind == "call_over" %}<b>The call has ended:</b> {{ line.result }}
       {% elif line.kind.startswith("chat_") %}<b>Chat is now:</b> {{ STATUSES.get(line.kind[5:], line.kind) }}{% endif %}
       </div>
     </li>

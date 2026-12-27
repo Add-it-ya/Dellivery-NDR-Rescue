@@ -32,6 +32,9 @@ QUESTIONS: dict[Asked, str] = {
     "confirm": "This is what we understood. Is it right?",
     "confirm_return": "Shall we send the parcel back? Yes means send it back, no means the customer wants it.",
     "change": "You said that something is wrong. What should we change?",
+    "anything_else": "Can I help you with anything else? Yes means that there is something else, also when "
+    "they ask a question or want to know something, for example about the size or the colour. "
+    "No means that the customer is finished, also when they thank us, say goodbye or say that they hang up.",
     "nothing": "We asked nothing. Everything is done.",
 }
 

@@ -101,7 +101,7 @@ def test_the_first_day_that_works_is_taken():
         ("tmw evening", ["tomorrow"]), ("tmrrw", ["tomorrow"]), ("2moro", ["tomorrow"]), ("2morrow", ["tomorrow"]), ("in 2 months", ["later"]),
         ("veervar ko", ["thursday"]), ("jumeraat", ["thursday"]), ("mangal ko bhejo", []),
         ("25 tareekh ko", ["date"]), ("next week", ["later"]), ("2 din baad", ["day_after_tomorrow"]), ("vellikizhamai", ["friday"]),
-        ("not today", []), ("good morning", []), ("kal nahi", []), ("Shaniwar Peth, 2nd Cross", []), ("sun bhai", []),
+        ("not today", []), ("good morning", []), ("मंडे आफ्टरनून", ["monday"]), ("kal nahi", []), ("Shaniwar Peth, 2nd Cross", []), ("sun bhai", []),
     ],
 )  # fmt: skip
 def test_day_words_without_ai(text, means):
@@ -113,6 +113,7 @@ def test_day_words_without_ai(text, means):
     [
         ("kal shaam ko", "evening"), ("after 6", "evening"), ("6 baje ke baad", "evening"), ("before 12", "morning"),
         ("10-12", None), ("between 10 and 12", "morning"), ("3 pm", "afternoon"), ("மதியம்", "afternoon"), ("raat ko", "evening"),
+        ("मंडे आफ्टरनून में", "afternoon"), ("इवनिंग", "evening"),
         ("after 8 am", "morning"), ("after 8 pm", "evening"), ("chhah baje", "evening"), ("ग्यारह बजे", "morning"), ("ek baar", None),
         ("8 baje subah", "morning"), ("morning or evening", None), ("good morning", None), ("302", None),
     ],

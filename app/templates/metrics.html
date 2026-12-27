@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "parts.html" import LANGUAGES, REASONS, SOURCES, share %}
-{% set PARTS = {"sarvam": "AI, Sarvam", "groq": "AI, Groq", "messages": "Messages", "server": "Server"} %}
+{% set PARTS = {"sarvam": "AI, Sarvam", "groq": "AI, Groq", "messages": "Messages", "calls": "Phone calls", "server": "Server"} %}
 {% block title %}Metrics · NDR Rescue{% endblock %}
 {% set tab = "Metrics" %}
 {% block content %}
@@ -35,6 +35,7 @@
       {% if line.part in prices.AI_PRICES %}{% set price = prices.AI_PRICES[line.part] %}
       <td>{{ "{:,}".format(line.in) }} tokens in, {{ "{:,}".format(line.out) }} out</td><td>₹{{ "%.2f" | format(price[0]) }} in, ₹{{ "%.2f" | format(price[1]) }} out, for 1 million</td>
       {% elif line.part == "messages" %}<td>{{ line.count }} sent</td><td>₹{{ prices.MESSAGE }} each <span class="chip pending">assumed</span></td>
+      {% elif line.part == "calls" %}<td>{{ line.count }} made</td><td>as Bolna has charged them</td>
       {% else %}<td>{{ line.count }} contacted</td><td>₹{{ "%.0f" | format(prices.SERVER) }} a month ÷ {{ "{:,}".format(prices.PARCELS_A_MONTH) }} parcels <span class="chip pending">assumed</span></td>{% endif %}
       <td>{{ line.rupees | rupees }}</td></tr>
     {% endfor %}

@@ -25,6 +25,7 @@ Asked = Literal[
     "confirm",  # Here is what we understood. Is this right?
     "confirm_return",  # Shall we send the parcel back?
     "change",  # They said no to what we understood. What should we change?
+    "anything_else",  # only on a call, after the booking: Can I help you with anything else?
     "nothing",  # Everything is done, we asked nothing
 ]
 

@@ -30,12 +30,12 @@ def next_question(state: State) -> Asked:
     return "nothing" if state.saving or state.booked or state.returned else "day"
 
 
-# These questions offer something that a brand can keep away from the agent.
+# These questions offer something that the agent may not always do, see State.actions.
 OFFERS = {"address": "address", "change": "address", "deliver_or_return": "return", "payment": "pay_online"}
 
 
 def may_ask(state: State, question: Asked) -> bool:
-    return question not in OFFERS or OFFERS[question] in state.brand.actions
+    return question not in OFFERS or OFFERS[question] in state.actions
 
 
 def ask(state: State, question: Asked, now: datetime) -> list[Say]:
@@ -71,13 +71,15 @@ def ask(state: State, question: Asked, now: datetime) -> list[Say]:
             return [("confirm_return", {})]
         case "change":
             return [("what_to_change", {})]
+        case "anything_else":
+            return [("anything_else", {})]
         case "confirm":
-            say = [("please_check", {})] + summary(wish, state.note) + [("is_this_right", {})]
-            if wish.other_day:
+            say = [("please_check", {})] + summary(wish, state.note_to_show) + [("is_this_right", {})]
+            if wish.other_day and not state.on_call:  # nobody can press 2 on our call, and we have named the date
                 state.choices = ["yes", "other_day"]
                 say.append(("late_night", {"other_day": wish.other_day}))
             return say
-    return []  # "nothing"
+    return [("bye", {})] if state.on_call else []  # "nothing"
 
 
 def ask_with_numbers(state: State, now: datetime) -> list[Say]:
@@ -99,7 +101,7 @@ def ask_with_numbers(state: State, now: datetime) -> list[Say]:
         }[state.asked]
     options.append(("person", ("menu_team", {})))
     state.choices = [choice for choice, _ in options]
-    say = summary(state.wish, state.note) if state.asked == "confirm" else []
+    say = summary(state.wish, state.note_to_show) if state.asked == "confirm" else []
     say.append(("menu", {}))
     for number, (_, (text, facts)) in enumerate(options, start=1):
         say.append((text, facts | {"number": number}))

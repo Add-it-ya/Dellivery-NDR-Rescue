@@ -31,7 +31,7 @@ Chats from the [test endpoints](#test-endpoints) are in the console too, with th
 | Bonus: replies in Hindi and Tamil script | Live |
 | Bonus: a new pincode is checked with the TMS before it is saved | Live |
 | Bonus: a note for the courier, such as "leave it at the door", goes to the TMS with the booking | Live |
-| Bonus: voice call | To do |
+| Bonus: voice call in Hindi to a customer who does not answer, in the browser or on their own phone | Live |
 
 ## Run it on your computer
 
@@ -67,6 +67,7 @@ The app is made to run on Railway, from the `Dockerfile`.
    | `TMS_API_KEY`, `SARVAM_API_KEY`, `GROQ_API_KEY` | Your keys |
    | `EVAL_ENABLED` | `true` switches on the two test endpoints |
    | `SECRET_KEY` | Any long random text. It encrypts the TMS keys of testers and the login cookie. Needed when `EVAL_ENABLED` is on |
+   | `VOICE_KEY`, `BOLNA_API_KEY`, `BOLNA_AGENT`, `BOLNA_CODE_AGENT`, `BOLNA_NUMBER` | Optional, for [the voice call](#the-voice-call) |
    | `CONSOLE_USER`, `CONSOLE_PASSWORD` | Optional. They replace the demo login, and the login page stops showing it |
 
 3. In the app's settings, set the health check path to `/healthz` and generate a domain.
@@ -117,8 +118,21 @@ A visitor picks one of six customers. Each has a story, a language and suggested
 - **No login, so little to see.** The random id in the address is the only protection. The page shows no phone number and no old address, and only chats that started here can be opened here.
 - **When the sandbox makes no new parcels.** On 26 December it answered every such request with an error. Then the visitor gets an older test parcel of ours that nobody has used: only the agent has written in its chat, and the TMS knows nothing about it but the failed delivery. The page says so. Two visitors never get the same one, and records of the client are never used. After two minutes the app tries the normal way again. See [app/spare.py](app/spare.py).
 - **When the TMS accepts no changes.** The visitor waits about 10 seconds and reads that the change is saved with us. We keep trying with the same key, and the answer appears in the chat. After 30 minutes the desk gets the chat too. "Done" is never said before the TMS has accepted it.
-- **Silence.** The button "Say nothing for 1 hour" shows the one reminder without waiting.
+- **Silence.** The button "Say nothing for 1 hour" shows the one reminder without waiting. "Don't reply for hours or days, so the AI calls" also skips the next hours: the reminder comes, and then [the call](#the-voice-call).
 - **Limits.** They are for new chats, messages and questions to the AI, and they count for one visitor and for the whole site. When the AI of the day is used up, the word lists read alone. A visitor is known by a hash of the internet address. At most 10 requests of this page run at once. The test endpoints and a STOP never meet a limit. The numbers stand at the top of [app/customer.py](app/customer.py).
+
+## The voice call
+
+A customer who answers neither the first message nor the reminder gets one call. The agent speaks Hindi and also understands Hinglish. Without a call, or if it brings no answer, a person at the desk takes over.
+
+- **Who does what.** [Bolna](https://www.bolna.ai) carries the sound: it turns speech into text and our text into a voice. After every sentence it asks [app/voice.py](app/voice.py) what to say, and there the same code and the same rules as in the chat decide. So a booking needs a yes, nobody promises money, and "do not call me" counts like STOP. An address is not taken on the phone, the desk does that.
+- **How a visitor gets the call.** The page of the chat asks where: in the browser, with the microphone, or on an Indian mobile phone. For the phone the visitor types the number and agrees, a short call says a code of four digits, and only after this code is typed in do we call the number.
+- **Who never gets a call.** The numbers of the parcels can belong to strangers, so no customer from the TMS is called, and a visitor cannot type such a number either. The test endpoints never cause a call.
+- **How it ends.** After the booking the agent asks if there is anything else. "No", "nahi, thank you" or "bas" brings a goodbye, "yes" or any question the advice to contact the Dellivery helpdesk, because the agent does not have more information. Then the agent hangs up. After about a minute it says goodbye in any case, and after 90 seconds the line is cut, on a phone by Bolna and in the browser by our own page.
+- **Limits.** One call for each chat, 5 a day for each visitor and each phone, 25 a day for all, none on a phone between 9 PM and 9 AM unless the visitor pressed the button, and none that could bring the cost of a customer above ₹10.
+- **Personal data.** We store the number encrypted and delete it after a day. The AI that reads the words gets them masked, as in the chat. But Bolna keeps the number, a recording and the text of the call, and we found no way to switch that off. The page says so before the call.
+
+To set it up: make an agent at Bolna with your site's address `/voice/v1` as its own language model and `VOICE_KEY` (any long random text) as the key for it. Its first message is `{opening}`, its prompt is `chat={chat}`, and "Hangup using a prompt" is on, so that Bolna offers us its tool `end_call`. Set the silence limit to 10 seconds and the total call timeout to 90 seconds. Put the id of the agent into `BOLNA_AGENT`. To call phones, buy a number at Bolna and put it into `BOLNA_NUMBER`, and make a second agent with only the first message `{opening}` for the code, its id is `BOLNA_CODE_AGENT`. Without these settings there are no calls, and everything else works.
 
 ## How new failed deliveries come in
 
@@ -174,8 +188,9 @@ The page "Metrics" shows every line of this bill. All prices and assumptions sta
 | AI | **Counted:** the tokens of every question, from our own log. Price: Sarvam ₹10 and ₹25 for a million tokens in and out, Groq $0.33 and $0.71. We use Groq's free plan, but we count the normal price |
 | Messages | **Counted:** every message to a customer. **Assumed:** ₹0.115 each, WhatsApp's price in India. Our chat is a web page and pays nothing |
 | Server | **Assumed:** $5 a month, shared by 2,000 failed deliveries |
+| Phone calls | **Counted:** what Bolna charged. A call of 78 seconds cost ₹5.89 on 27 December |
 
-GST, the time of the desk, and voice calls are not included. The money is divided by the rescued parcels, but every contacted parcel costs something. So the page also shows how many must be rescued to stay under the client's ₹10. Without a rescue there is no number, only a dash.
+GST and the time of the desk are not included. The money is divided by the rescued parcels, but every contacted parcel costs something. So the page also shows how many must be rescued to stay under the client's ₹10. Without a rescue there is no number, only a dash.
 
 ## How a booking is never made twice
 
@@ -222,11 +237,13 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 
 - One of the 77 chats of 26 December still fails: a message with pieces of program code around "tomorrow evening". The agent takes a piece of it for an address and asks for the pincode. Nothing wrong is saved. After the first run we wrote 13 more chats against our own fixes, for example "don't send it back". They are in the same file and marked, and they do not count in the table.
 - If both AI services are down, "ok, wait" counts as a yes to a delivery time. The customer can still change it. A return is never saved like that.
+- In Hindi and Hinglish the agent understands "I am not at home until tomorrow evening" and asks for another day. In English it can still take it for "tomorrow evening". It always repeats the day and asks if it is right before it books.
 - If a customer says that they did not order the parcel, or asks whose it is, the agent names the first name and the item. So everybody who holds that phone can read them. Without it, a family cannot find out who ordered it. The family name, the address and the phone number are not shown.
 - A phone number is hidden before the AI sees it, also when it is written in words ("nine eight double seven"). Half in digits and half in words is not recognised as one number.
 - One of our harder chats still fails: "kal bhi hum wahi rahenge to parso sham ko laana" (tomorrow we are still there, so bring it the day after). The agent offers tomorrow. The customer sees the date before saying yes.
+- The voice call was tried in a few real calls only, in the browser and on one phone. It speaks Hindi and not Tamil, and background noise or two people talking can confuse it.
 - A small town that is not on our list may be asked for twice.
-- A note for the courier can only go to the TMS together with a booking. If it comes later, a person has to tell the courier. The note is in the customer's own words and language. The AI can miss one, or take a complaint for one ("your driver used to leave it at the gate"). The customer sees the note, except in a message that also says yes. Without AI there are no notes.
+- A note for the courier can only go to the TMS together with a booking. If it comes later, a person has to tell the courier. The note is in the customer's own words and language. The AI can miss one, or take a complaint for one ("your driver used to leave it at the gate"). The customer sees the note, except in a message that also says yes. Without AI there are no notes, and on a phone call neither. A note from the chat still goes along when the call books a day.
 - In one of the 25 chats about notes our expected result was wrong. We corrected it, and both scores count the corrected one.
 - The settings of a brand cannot say "book only after the desk agrees". They can only take away address changes, online payment and returns.
 - The cost is a calculation, not a real bill. Only the tokens and the number of messages are counted.
@@ -244,6 +261,8 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/main.py` | Starts the web app and the background worker |
 | `app/eval_api.py` | The two test endpoints |
 | `app/chat.py` | One chat from start to end: read, decide, save, answer |
+| `app/voice.py` | What the agent says on a call, and when it speaks, waits or hangs up |
+| `app/calls.py` | Who gets a call, the code for a phone, the limits, and how each call ended |
 | `app/intake.py` | Finds new failed deliveries in the TMS and opens a chat for each |
 | `app/timeline.py` | Everything that happened to one parcel, as one list |
 | `app/login.py` | The login of the console, and the check against forms from other sites |
@@ -251,7 +270,7 @@ These scores were measured with Sarvam only. Groq's free plan allows 100 calls a
 | `app/cards.py` | The six customers of the first page: story, language and suggested messages |
 | `app/spare.py` | Finds an older, unused test parcel when the sandbox makes no new one |
 | `app/console.py`, `app/metrics.py` | The pages of the console, and its numbers |
-| `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, and a small script for live updates |
+| `app/pages.py`, `app/templates/`, `app/static/` | Turns data into web pages: templates, style, a small script for live updates and one for the call. `web-call.min.js` is Bolna's own script (version 3.2.0, MIT license) |
 | `app/brands.py` | The settings of each brand, and how the sandbox can play one |
 | `app/cost.py` | What a rescued parcel costs: every price and assumption in one place |
 | `app/eval_results.json` | The scores of the last eval, written by `evals/run.py` |
@@ -291,5 +310,6 @@ I used Claude Code to build this.
 | 26 Dec | Found that the brief names a second sandbox and that our test endpoints refused its keys. Made one key there, wrote the fix with its tests, and tried it with real keys of both | Said yes to the key and to the fix, and approved it before it was published |
 | 26 Dec | Played the customer and a strict tester with 90 new chats, found 21 misses in the first 77, and fixed 20. The worst: "STOP" after a swear word was not an opt-out | Asked for these tests, and whether the agent says in whose name the parcel is. Approved it before it was published |
 | 27 Dec | Checked the changes of 26 December and found that a parcel could go back without a yes, for example after "let me ask my brother before you return it". Also found that "ok, wait" counted as a yes, and "your driver didn't stop" as an opt-out. Wrote the fix with its tests | Asked for the check, and approved the fix before it was published |
+| 26 and 27 Dec | Wrote the voice call with its limits and tests, and read the log of every test call | Asked for the call, bought the phone number, and played the customer on the phone and in the browser. Found that the agent did not hang up, had no answer to other questions, and took "not until tomorrow evening" for "tomorrow evening" |
 
 The product uses AI too: Sarvam and Groq read masked customer messages, as described above.

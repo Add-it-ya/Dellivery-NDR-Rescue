@@ -9,6 +9,8 @@ flowchart TB
     page["Customer page"] --> chat
     test["Test endpoints"] --> chat
     desk["Desk console"] --> chat
+    phone["Phone or browser call"] <-->|sound| bolna["Bolna<br/>speech to text, text to voice"]
+    bolna <-->|words| chat
 
     subgraph app[" "]
         chat["Chat<br/>read, decide, save, answer"]
@@ -41,6 +43,16 @@ Example: "Rohan ghar par nahi hai, parso shaam ko bhej do" (Rohan is not at home
 7. **Send.** The change goes to the TMS with its key. We compare the answer with what we asked for.
 8. **Answer.** Only now the customer reads "Done". All sentences are fixed texts in four languages (`texts.py`). A last check blocks words such as "refund" or "discount" (`replies.py`).
 
+## The path of a call
+
+A customer who does not answer can get one call. Here only visitors of our own page get it, because the numbers in the data may belong to strangers.
+
+1. **Who is called.** `calls.py` checks the limits and that the visitor asked for the call: in the browser, or on a phone confirmed with a code. Then it gives Bolna the id of the chat and our first sentence.
+2. **Each sentence.** Bolna turns speech into text and sends it to `voice.py` with a secret key. From there it takes the same path as a written message: read, decide, a yes, the write queue. Only the sentences are shorter, and always Hindi.
+3. **The end.** After the goodbye our code tells Bolna to hang up. After 90 seconds the call ends in any case. If nothing was agreed, the desk gets the chat.
+
+Bolna keeps the phone number, a recording and the text. We found no way to switch that off, so the page says it before the call.
+
 ## Data model
 
 | Table | What one row in it is (`app/models.py`) |
@@ -55,6 +67,8 @@ Example: "Rohan ghar par nahi hai, parso shaam ko bhej do" (Rohan is not at home
 | `site_chats` | One chat that a visitor opened on the first page. We count these for the limits |
 | `brands` | The settings of one brand |
 | `guest_accounts` | The TMS key of a tester, encrypted |
+| `phone_calls` | One call: its kind, its status, how it ended and what it cost |
+| `call_numbers` | The phone number of a visitor, encrypted, and its code. Deleted after a day |
 
 **What the database itself enforces**
 
@@ -83,6 +97,7 @@ The proof is in `tests/test_writes.py`: 100 bookings, 30% of the answers lost, e
 | **The TMS, for a short time** | The client tries again, with longer and longer waits. After about a minute (10 seconds on the customer page) the customer reads that the change is noted and we will confirm it here. The worker goes on, and the answer comes later |
 | **The TMS, for longer** | The worker goes on with the same key until the TMS answers. After 30 minutes the desk gets the chat too. Only a booking ends without an answer, when its delivery time is over |
 | **An AI service** | We ask the other one. If both are down, word lists read the message alone. They understand less, but nothing is saved without a yes, and an unclear yes sends no parcel back |
+| **Bolna** | No call. The desk gets the chat, and everything else works |
 | **Our program** | Changes and answers that wait are in the database. After a restart the worker goes on |
 | **Our database** | The app cannot work. `/healthz` fails, so the host can see it |
 
@@ -98,6 +113,7 @@ A clear "no" from the TMS, for example for a Sunday, is not an outage and is nev
 | A yes before every change, except STOP | A wrong booking costs money | One more message in some chats |
 | Two more tries, then the desk | One unclear message should not cost the desk a call | A second question may annoy some customers |
 | Sarvam for Hindi, Hinglish and Tamil, Groq for English | We pay only for Indian languages. Each is the other's backup | Two services to explain. Groq's free plan ends at 100 calls a day |
+| Bolna carries the calls, our code answers | The same rules as in the chat, so a call cannot book without a yes | One more service, and it keeps number and recording |
 | One program with the worker inside | The TMS allows 30 calls a minute, and only one place counts them | No second copy: the counter and the locks of the chats are in memory |
 | Postgres, and pages made on the server | Many can write at the same time. One language, no build step | One more service to run, and a plainer console |
 | No locks in the write queue | After a crash we send again anyway, so a repeat must be harmless | Sometimes a call for nothing. We depend on the TMS remembering keys |

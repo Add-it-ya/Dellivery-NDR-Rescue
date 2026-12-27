@@ -21,6 +21,8 @@ YES = set(
     "ஆம் ஆமாம் ஆமா ஆமாங்க சரி சரிங்க சரிதான் ஓகே ஓகேங்க கரெக்ட் "
     "aam aama aamam amam aamanga amanga seri sari seringa saringa paravala paravaillai 👍 👌 ✅".split()
 )
+BYE = set("bye goodbye namaste namaskar alvida नमस्ते नमस्कार बाय अलविदा".split())
+HAAN = set("yes yeah haan haanji हाँ हां हा".split())
 STOP = set("stop unsubscribe स्टॉप ஸ்டாப்".split())
 NO = set("no nope nah not nahi nahin nai नहीं नही இல்லை இல்ல illai illa 👎 ❌".split())
 THANKS = set("thanks thank thankyou thx ty shukriya dhanyavad dhanyavaad धन्यवाद शुक्रिया நன்றி nandri 🙏".split())
@@ -84,6 +86,7 @@ ABUSE = (
 # "Your driver didn't stop" and "the last stop" are no opt-out, and an opt-out cannot be undone. So a small "stop" needs
 # nothing before it, or one of these words, or an insult. STOP in capitals is how we write it ourselves.
 OTHER_STOPS = set("bus metro auto train last next first the dont not never cant didnt doesnt wont wouldnt non-".split())
+HELLO = set("हैलो हेलो हलो हेल्लो hello hallo helo halo क्या kya जी".split())  # on a call: I did not hear you
 BEFORE_STOP = set("please plz pls kindly just now and so ok okay no nahi bas bhai yaar sir ab abhi said off".split())
 
 # "No more messages" in languages that we do not speak: the word for message, and one of the words for "do not send".
@@ -177,6 +180,8 @@ def read_simple(text: str, asked: str) -> Form | None:
         return Form(wants=["stop_messages"])
     if words == {"team"}:
         return Form(wants=["person"])
+    if asked == "anything_else" and words & BYE:
+        return Form(answer="no")
     if asked == "confirm_return" and insists(text):
         return Form(answer="yes")
 
@@ -195,6 +200,8 @@ def read_simple(text: str, asked: str) -> Form | None:
         return None
     if thanks and not yes and asked == "nothing":
         yes = thanks
+    if asked == "anything_else":  # "ok" and "thank you" mean that they are finished, only "haan" asks for more
+        yes, no = set() if thanks else yes & HAAN, True
     answer = "yes" if yes else "no" if no else "none"
     return Form(
         answer=answer,
@@ -240,6 +247,16 @@ def _is_for_us(before: str, stop: str) -> bool:
     return stop == "STOP" or said_to_us
 
 
+# "Kal dopahar tak nahi le paunga", "kal tak ghar par nahi hu": what stands before "tak" is when we must not come.
+# But not "kal tak bhej do" (send it by tomorrow) and not "kal tak nahi bhej sakte?" (can't you send it by then).
+AWAY_UNTIL = re.compile(
+    r"(?:तक|\btak)\b[^।.!?\n]{0,40}?(?:"
+    r"(?:नहीं|नही|\b(?:nahi|nahin|nhi)\b)[^।.!?\n]{0,20}?(?:ू[ंँ]गा|ू[ंँ]गी|ऊ[ंँ]गा|ऊ[ंँ]गी|हू[ंँ]|सकता|सकती|ung[ai]\b|\bhu|\bhoon|sakt[ai]\b)"
+    r"|busy|बिजी|बिज़ी|bahar|बाहर)",
+    re.IGNORECASE,
+)
+
+
 def mentions(text: str, want: str) -> bool:
     return MENTIONS[want].search(text.lower().replace("’", "'")) is not None
 
@@ -258,6 +275,18 @@ def is_rude(text: str) -> bool:
     """Is an insult in it, also a mild one such as "useless"?"""
     plain = " " + " ".join(word.replace("'", "") for word in words_of(text))
     return any(f" {start}" in plain for start in ABUSE)
+
+
+def says_hello(text: str) -> bool:
+    """ "Hello?" or "What?" on a call: they did not hear us. Only these words, and nothing else with them."""
+    words = words_of(text)
+    return bool(words) and words != ["जी"] and all(word in HELLO for word in words)
+
+
+def says_no_calls(text: str) -> bool:
+    """ "Do not call me", said on a call. In a chat it means less: please write, but do not call."""
+    plain = f" {' '.join(words_of(text))} ".replace("\u093c", "")
+    return re.search(r" (कॉल|फोन|call|phone) (मत|ना|नहीं) (कर|कीजिए|do)", plain) is not None
 
 
 def way_to_pay(text: str) -> str | None:

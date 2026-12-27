@@ -20,26 +20,27 @@ SLOT_ENDS: dict[Slot, time] = {"morning": time(12), "afternoon": time(17), "even
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 DAYS_AHEAD = ["today", "tomorrow", "day_after_tomorrow", "in_3_days"]
 
-# Our English word, and how customers write it. Tamil words stand here without their endings.
+# Our English word, and how customers write it. Tamil words stand here without their endings. English words in
+# Hindi letters, such as आफ्टरनून, come from phone calls, because the speech recognition writes them so.
 # Left out: sun, sat, mon, wed, sani and mangal, because "sun bhai" means "listen, brother".
 WORDS = {
     "yesterday": "netru nethu நேற்ற நேத்த",
-    "today": "todays aaj aj आज indru inru innaiku innaiki inniku iniki இன்ற இன்னை இன்னி",
-    "tomorrow": "tmrw tmr tmw tmrow tomo tomoro 2moro 2morrow 2mrw kal kl कल naalai naalaiku naalaiki naaliku நாளை நாளிக்கு",
+    "today": "todays aaj aj आज टुडे indru inru innaiku innaiki inniku iniki இன்ற இன்னை இன்னி",
+    "tomorrow": "tmrw tmr tmw tmrow tomo tomoro 2moro 2morrow 2mrw kal kl कल टुमारो टूमारो टुमॉरो naalai naalaiku naalaiki naaliku நாளை நாளிக்கு",
     "day_after_tomorrow": "parso parson परसों परसो naalanniku நாளன்ன நாளைமறு", "next_day": "marunaal மறுநாள மறுதின",
     "in_3_days": "narso narson नरसों",
     "soonest": "asap earliest immediately urgent anyday anytime jaldi turant जल्दी तुरंत seekiram udane சீக்கிர உடனே",
     "monday": "mondays somvar सोमवार मंडे thingal thingatkizhamai திங்கள திங்கட் திங்கக்",
-    "tuesday": "tues tuesdays mangalvar मंगलवार sevvai chevvai sevvaikizhamai செவ்வாய",
-    "wednesday": "budh wednsday wensday wednesdays budhvar बुधवार budhan puthan budhankizhamai புதன",
-    "thursday": "thur thurs thursdays guruvar brihaspativar veervar virvar jumerat गुरुवार गुरूवार बृहस्पतिवार वीरवार जुमेरात viyazhan viyazhakizhamai வியாழ",
-    "friday": "fridays shukravar shukrvar jumma jumme शुक्रवार जुम्मा velli vellikizhamai வெள்ளி",
-    "saturday": "saturdays saterday weekend shanivar शनिवार sanikizhamai சனி", "curse": "சனியன",
+    "tuesday": "tues tuesdays mangalvar मंगलवार ट्यूजडे ट्यूसडे sevvai chevvai sevvaikizhamai செவ்வாய",
+    "wednesday": "budh wednsday wensday wednesdays budhvar बुधवार वेडनेसडे वेडनसडे वेंसडे वेन्सडे budhan puthan budhankizhamai புதன",
+    "thursday": "thur thurs thursdays guruvar brihaspativar veervar virvar jumerat गुरुवार गुरूवार बृहस्पतिवार थर्सडे वीरवार जुमेरात viyazhan viyazhakizhamai வியாழ",
+    "friday": "fridays shukravar shukrvar jumma jumme शुक्रवार जुम्मा फ्राइडे velli vellikizhamai வெள்ளி",
+    "saturday": "saturdays saterday weekend shanivar शनिवार सैटरडे सेटरडे सैटर्डे sanikizhamai சனி", "curse": "சனியன",
     "sunday": "sundays ravivar itvar रविवार इतवार संडे nyayiru gnayiru nyayitrukizhamai ஞாயி",
-    "morning": "mrng subah subha savere सुबह सवेरे मॉर्निंग kaalai kaalaila kaalaiyil காலை முற்பகல",
-    "afternoon": "noon midday lunch lunchtime dopahar dopehar dophar dupehar दोपहर लंच madhiyam mathiyam mathiyanam "
+    "morning": "mrng subah subha savere सुबह सवेरे मॉर्निंग मोर्निंग kaalai kaalaila kaalaiyil காலை முற்பகல",
+    "afternoon": "noon midday lunch lunchtime dopahar dopehar dophar dupehar दोपहर लंच आफ्टरनून आफ्टर्नून madhiyam mathiyam mathiyanam "
     "மதிய மத்தியான பிற்பகல",
-    "evening": "evng night nite shaam raat शाम रात saayandharam sayandharam maalai maalaila maalaiyil saayangaalam saayanthiram iravu "
+    "evening": "evng night nite shaam raat शाम रात इवनिंग ईवनिंग saayandharam sayandharam maalai maalaila maalaiyil saayangaalam saayanthiram iravu "
     "மாலை சாயங்கால சாயந்த இரவ ராத்திரி",
     "oclock": "o'clock baje bje बजे mani maniku மணி", "oclock_before": "மணிக்குள", "am": "a.m. a.m", "pm": "p.m. p.m",
     "2": "two do दो rendu ரெண்டு இரண்டு", "3": "three teen तीन moonu மூணு மூன்று",

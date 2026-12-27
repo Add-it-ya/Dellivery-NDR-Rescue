@@ -465,3 +465,53 @@ TONES: dict[Tone, dict[str, dict[Language, str]]] = {
         },
     },
 }
+
+# The short call that confirms the phone of a visitor, see calls.py
+SPOKEN_DIGITS = "शून्य एक दो तीन चार पाँच छह सात आठ नौ".split()
+CODE_CALL = "नमस्ते! Dellivery के डेमो के लिए आपका कोड है, {code}। एक बार फिर, {code}। धन्यवाद!"
+
+# What the agent says on the phone. Short, because nobody can read it again, and only in Hindi letters, because
+# the voice reads what is written. It is a woman's voice. Everything the agent can say on a call must be here.
+# Where there are several texts, the second time we say the second one, so that it does not sound like a machine.
+CALL: dict[str, list[str]] = {
+    "open_call": ["नमस्ते! Dellivery की ऑटोमैटिक कॉल है, आपके {brand} पार्सल के लिए। कॉल रिकॉर्ड हो रही है।"],
+    "ask_day": [
+        "पार्सल किस दिन लाएँ, और किस समय?",
+        "तो आपको कौन सा दिन ठीक रहेगा, और सुबह, दोपहर या शाम?",
+        "बस दिन और समय बता दीजिए।",
+    ],
+    "ask_slot": ["{day}, ठीक है। किस समय लाएँ, {slots}?", "और समय क्या रखें, {slots}?"],
+    "please_check": ["अच्छा,", "ठीक है, तो", "जी,"],
+    "line_delivery": ["{day}, {slot}।"],
+    "is_this_right": ["यह ठीक रहेगा?", "अब सही है?", "पक्का कर दूँ?"],
+    "no_problem": ["कोई बात नहीं।", "अच्छा, बदल देते हैं।"],
+    "sunday": ["रविवार को डिलीवरी नहीं होती।"],
+    "too_far": ["हम अगले तीन दिन में ही आ सकते हैं।"],
+    "passed": ["वह समय तो निकल चुका है।"],
+    "done": ["हो गया, डिलीवरी बुक है।"],
+    "keep_cash": ["{amount} नकद तैयार रखिएगा।"],
+    "already": ["आपकी डिलीवरी {day}, {slot} के लिए बुक है।"],
+    "returned": ["पार्सल {brand} को वापस भेजा जा रहा है।"],
+    "saved_waiting": ["मैंने नोट कर लिया है। पक्का होते ही चैट में बता देंगे। नमस्ते!"],
+    "anything_else": ["क्या मैं आपकी और कोई मदद कर सकती हूँ?", "क्या कुछ और मदद चाहिए?"],
+    "helpdesk": ["माफ़ कीजिए, यह जानकारी मेरे पास नहीं है। Dellivery हेल्पडेस्क से संपर्क कीजिए। नमस्ते!"],
+    "thanks": ["धन्यवाद, नमस्ते!"],
+    "bye": ["धन्यवाद, नमस्ते!"],
+    "stopped": ["ठीक है, अब हम आपको न कॉल करेंगे, न मैसेज। नमस्ते!"],
+    "to_team": ["हमारी टीम चैट में आपसे बात करेगी। नमस्ते!"],
+    "out_of_time": ["बाकी बात हमारी टीम आपसे चैट में करेगी। नमस्ते!"],
+    "other_language": ["माफ़ कीजिए, यह भाषा मुझे नहीं आती। हमारी टीम चैट में आपसे बात करेगी। नमस्ते!"],
+    "close_politely": ["परेशानी के लिए माफ़ कीजिए। नमस्ते!"],
+    "team_address": ["पता फ़ोन पर नहीं बदल सकता, कृपया चैट में लिखिए।"],
+    "team_online": ["ऑनलाइन भुगतान के लिए कृपया चैट में लिखिए।"],
+    "team_return": ["पार्सल वापस करने के लिए कृपया चैट में लिखिए।"],
+    "link_comes": ["भुगतान का लिंक आपको मैसेज में मिलेगा।"],
+    "no_money_off": ["माफ़ कीजिए, कीमत हम नहीं बदल सकते।"],
+    "bot": ["मैं Dellivery की ऑटोमैटिक असिस्टेंट हूँ।"],
+    "status": ["आपका पार्सल हमारी लोकल टीम के पास है।"],
+    "parcel_is": ["यह {brand} का पार्सल है।"],
+    "off_topic": ["मैं सिर्फ़ आपके पार्सल में मदद कर सकती हूँ।"],
+    "unclear": ["माफ़ कीजिए, मैं समझ नहीं पाई।", "यह भी समझ नहीं आया, माफ़ कीजिए।"],
+    "cut_off": ["जी, आपकी बात कट गई, फिर से बताइए।", "जी, बोलिए।"],
+    "here": ["जी, मैं सुन रही हूँ।", "जी, बोलिए।"],
+}
