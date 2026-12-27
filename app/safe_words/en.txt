@@ -28,6 +28,7 @@ drop dropped leave leaves left leaving reach reached reaching reachable arrive a
 receiver collect collected accept accepted accepting attempt attempts attempted try tried trying retry visit visited visiting
 wait waited waiting hold hand handover door doorstep gate reception security guard watchman neighbour neighbor neighbours
 neighbors open opened opening close closed closing knock knocked ring rang bell track tracking status update updates updated
+make makes making made mind suit suits convenient adjust avoid push pushed prepone plans planned swap skip modify edit alright event onward onwards
 reschedule rescheduled schedule scheduled postpone postponed delay delayed early earlier late later latest soon asap fast quick
 quickly immediately urgent urgently possible impossible available unavailable availability ready confirm confirmed confirming
 confirmation return returned returning cancel cancelled canceled cancelling cancellation refuse refused reject rejected replace
@@ -53,7 +54,7 @@ happen happened happening matter matters bother bothering disturb disturbing tro
 manage arrange arranged provide share shared proceed continue finish finished complete completed fix fixed solve solved
 
 # day and time
-today tomorrow tmrw tmr tmrow tomo tommorow tommorrow tomorow 2moro yesterday day days daily date dates week weeks weekend
+today tomorrow tmrw tmr tmrow tmw tmrrw tmmrw tomo tomoro 2morrow 2mrw eleven twelve christmas xmas tommorow tommorrow tomorow 2moro yesterday day days daily date dates week weeks weekend
 weekday weekdays month months year years hour hours hrs hr minute minutes mins min time times timing timings slot slots
 morning mornings mrng afternoon afternoons noon evening evenings eve evng night nights tonight midnight lunch dinner breakfast
 monday mon tuesday tues tue wednesday wed thursday thurs thu friday fri saturday sat sunday sun january jan february feb march

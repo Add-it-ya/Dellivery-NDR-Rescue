@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pytest
 
-from app.dates import IST, allowed_days, find_days, find_slot, open_slots, plan_delivery
+from app.dates import IST, allowed_days, find_days, find_slot, named_day, open_slots, plan_delivery
 from app.form import Day
 
 THURSDAY = datetime(2026, 12, 24, 11, 0, tzinfo=IST)
@@ -48,7 +48,7 @@ def test_a_slot_that_is_over_moves_to_the_next_day():
 
 
 @pytest.mark.parametrize(
-    "word, day", [("25 tareekh", 25), ("26/12", 26), ("Dec 26", 26), ("२५ तारीख", 25), ("2026-12-25", 25)]
+    "word, day", [("25 tareekh", 25), ("26/12", 26), ("Dec 26", 26), ("२५ तारीख", 25), ("pachis tareekh", 25), ("पच्चीस तारीख", 25), ("christmas", 25), ("क्रिसमस वाले दिन", 25), ("2026-12-25", 25)]
 )
 def test_written_dates(word, day):
     assert plan("date", word=word).day == date(2026, 12, day)
@@ -57,6 +57,20 @@ def test_written_dates(word, day):
 def test_a_date_without_a_day_is_not_guessed():
     assert plan_delivery([Day(word="that day", means="date", when="future")], None, THURSDAY).day is None
     assert plan_delivery([], "evening", THURSDAY).day is None
+
+
+def test_the_number_of_a_placeholder_is_not_a_date():
+    assert plan("date", word="[UNKNOWN1]").day is None  # it was read as the 1st of January
+    assert plan("date", word="[NUMBER1]").day is None
+    assert plan("date", word="[UNKNOWN1] 25").day == date(2026, 12, 25)
+
+
+@pytest.mark.parametrize(
+    "word, day",
+    [("mangal", "tuesday"), ("mangal ki shaam", "tuesday"), ("शुक्र को", "friday"), ("अट्ठाईस तारीख", "date"), ("2moro", "tomorrow"), ("अट्ठाईस", None), ("Ramesh", None)],
+)  # fmt: skip
+def test_a_hidden_day_word_is_looked_up(word, day):
+    assert named_day(word) == day
 
 
 def test_the_word_list_corrects_the_ai():
@@ -84,6 +98,8 @@ def test_the_first_day_that_works_is_taken():
     [
         ("kal shaam ko", ["tomorrow"]), ("day after tomorrow", ["day_after_tomorrow"]), ("परसों सुबह", ["day_after_tomorrow"]),
         ("நாளை மறுநாள் மாலை", ["day_after_tomorrow"]), ("naalaikku kaalai", ["tomorrow"]), ("friday or saturday", ["friday", "saturday"]),
+        ("tmw evening", ["tomorrow"]), ("tmrrw", ["tomorrow"]), ("2moro", ["tomorrow"]), ("2morrow", ["tomorrow"]), ("in 2 months", ["later"]),
+        ("veervar ko", ["thursday"]), ("jumeraat", ["thursday"]), ("mangal ko bhejo", []),
         ("25 tareekh ko", ["date"]), ("next week", ["later"]), ("2 din baad", ["day_after_tomorrow"]), ("vellikizhamai", ["friday"]),
         ("not today", []), ("good morning", []), ("मंडे आफ्टरनून", ["monday"]), ("kal nahi", []), ("Shaniwar Peth, 2nd Cross", []), ("sun bhai", []),
     ],
@@ -98,6 +114,7 @@ def test_day_words_without_ai(text, means):
         ("kal shaam ko", "evening"), ("after 6", "evening"), ("6 baje ke baad", "evening"), ("before 12", "morning"),
         ("10-12", None), ("between 10 and 12", "morning"), ("3 pm", "afternoon"), ("மதியம்", "afternoon"), ("raat ko", "evening"),
         ("मंडे आफ्टरनून में", "afternoon"), ("इवनिंग", "evening"),
+        ("after 8 am", "morning"), ("after 8 pm", "evening"), ("chhah baje", "evening"), ("ग्यारह बजे", "morning"), ("ek baar", None),
         ("8 baje subah", "morning"), ("morning or evening", None), ("good morning", None), ("302", None),
     ],
 )  # fmt: skip

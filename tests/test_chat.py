@@ -51,6 +51,21 @@ class FakeReader:
             slot="morning",
             language="hinglish",
         ),
+        "Office mein tha, kal shaam 7 baje ke baad aa jana": Form(
+            wants=["delivery"],
+            days=[Day(word="kal", means="tomorrow", when="past")],
+            slot="evening",
+            language="hinglish",
+        ),
+        "[UNKNOWN1] ko shaam mein aao": Form(  # the mask hides "mangal", so the AI can only guess the day
+            wants=["delivery"],
+            days=[Day(word="[UNKNOWN1]", means="date", when="future")],
+            slot="evening",
+            language="hinglish",
+        ),
+        "[UNKNOWN1] तारीख को शाम को आइए": Form(
+            wants=["delivery"], days=[Day(word="[UNKNOWN1]", means="date", when="future")], slot="evening", language="hi"
+        ),
         "You useless idiots, stop wasting my time": Form(wants=["stop_messages"], manner="abusive"),
         "Useless idiots, stop messaging me": Form(wants=["stop_messages"], manner="abusive"),
         "Nobody came again, very disappointing. Around 3 pm please": Form(wants=["delivery"]),
@@ -72,6 +87,7 @@ class FakeReader:
         self.asked_about.append(text)
         form = self.knows.get(text)
         error = None if form else "HTTP_500"
+        form = form and form.model_copy(deep=True)  # the real AI fills in a new form every time
         return form, [AiCall("sarvam", "sarvam-105b", text, "", error, ms=5, tokens_in=10, tokens_out=3)]
 
 
@@ -444,6 +460,20 @@ def test_a_clear_sentence_wins_when_the_ai_calls_the_day_past(tms):
     assert "22 December, dopahar" in tell(talk, "Main ghar pe nahi tha, kal dopahar theek hai")[0]
     talk, _ = begin(tms.add_parcel("DLV2", language="hinglish"))
     assert "sahi hai?" not in tell(talk, "kal subah koi aaya hi nahi, jhooth likha hai")[0]  # that was yesterday
+
+
+def test_a_clock_time_next_to_shaam_does_not_hide_the_day(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="hinglish"))
+    assert "22 December, shaam" in tell(talk, "Office mein tha, kal shaam 7 baje ke baad aa jana")[0]
+
+
+def test_a_day_that_the_mask_hides_is_looked_up_and_never_guessed(tms):
+    talk, _ = begin(tms.add_parcel("DLV1", language="hinglish"))
+    assert "22 December, shaam" in tell(talk, "mangal ko shaam mein aao")[0]
+    assert "23 दिसंबर, शाम" in tell(talk, "तेईस तारीख को शाम को आइए")[0]
+    talk, _ = begin(tms.add_parcel("DLV2", language="hinglish"))
+    answer = tell(talk, "Pongal ko shaam mein aao")[0]  # no day we know, so we ask for one
+    assert "sahi hai?" not in answer and "kaunsa din" in answer
 
 
 def test_a_time_that_the_ai_misses_is_found_when_we_asked_for_one(tms):

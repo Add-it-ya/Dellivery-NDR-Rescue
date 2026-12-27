@@ -41,6 +41,8 @@ def test_stop(text):
     [
         ("kal shaam", "tomorrow", "evening"), ("haan, parso subah aana", "day_after_tomorrow", "morning"),
         ("tomorrow morning please", "tomorrow", "morning"), ("friday evening", "friday", "evening"),
+        ("kal shaam 7 baje ke baad aa jana", "tomorrow", "evening"), ("kal subah 7 baje aana", "tomorrow", "morning"),
+        ("कल शाम छह बजे के बाद आइए", "tomorrow", "evening"), ("sevvai kizhamai kaalaila vaanga", "tuesday", "morning"),
         ("कल शाम को", "tomorrow", "evening"), ("நாளை காலை வாங்க", "tomorrow", "morning"),
     ],
 )  # fmt: skip
@@ -53,6 +55,7 @@ def test_a_day_and_a_time_need_no_ai(text, day, slot):
     "text",
     [
         "kal nahi", "not tomorrow", "no, tomorrow", "nahi, kal shaam ko", "kal shaam ko mat aana", "kal shaam aaye the", "yes but give me 10% off",
+        "kal jana hai", "kal shaam 7 baje jana hai", "कल शाम को जाना है", "parso ke baad aana", "kal shaam 7 baje aana tha",
         "haan nahi", "don't stop the delivery", "bus stop ke paas", "stop wasting my time", "kab aayega", "", "...",
     ],
 )  # fmt: skip
@@ -115,6 +118,8 @@ def test_yes_but_is_not_a_yes(text):
         ("Stop messaging me, you idiots", True), ("STOP!! useless people", True), ("message band karo gadhe", True),
         ("मुझे मैसेज मत भेजो", True), ("મને હવે કોઈ મેસેજ ના મોકલો", True), ("ದಯವಿಟ್ಟು ಮೆಸೇಜ್ ಕಳಿಸಬೇಡಿ", True),
         ("मला मेसेज पाठवू नका", True), ("আর মেসেজ পাঠাবেন না", True),
+        ("message anuppaadheenga", True), ("inimel message anuppatheenga", True), ("msg anupadinga", True), ("message panna vendaam", True),
+        ("message anuppunga", False), ("message panna venum", False), ("message anuppidunga", False), ("message anuppa theriyala", False),
         ("stop wasting my time", False), ("pagal ho kya, baar baar message kyun", False), ("bus stop ke paas", False), ("opposite the bus stop", False),
         ("મને મેસેજ મળ્યો", False), ("dont stop the delivery", False),
         ("please don’t stop", False), ("bring it to the last stop", False), ("you call non-stop!", False),

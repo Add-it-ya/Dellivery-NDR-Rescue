@@ -254,7 +254,7 @@ def _kind_alone(word: str) -> str:
     name = word.lower().replace("’", "'")
     if word.startswith("["):
         return "done"  # a placeholder from PATTERNS
-    if any(char.isdigit() for char in name):
+    if any(char.isdigit() for char in name) and not _is_safe(name):  # "2moro" is safe
         return "number"
     if name in CITIES:
         return "city"

@@ -182,7 +182,7 @@ def checked(form: Form, text: str, asked: Asked) -> Form:
     def is_a_day(word: str) -> bool:
         """Not a time such as "subah", and not a day that our word table rejects, as in "not friday"."""
         if not find_days(word):
-            return found(word) and find_slot(word) is None
+            return found(word) and (find_slot(word) is None or "[UNKNOWN" in word)  # "mangal ki shaam" with a hidden day
         return found(word) and any(_plain(day.word) in _plain(word) for day in find_days(text))
 
     slot_is_real = found(form.slot_word)
