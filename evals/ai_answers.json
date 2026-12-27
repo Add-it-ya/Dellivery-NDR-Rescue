@@ -2069,6 +2069,26 @@
 "tokens_in": 3587,
 "tokens_out": 69
 },
+"3373b57b|day|hi|कोई बात नहीं, कर दीजिए": {
+"answer": "{\n  \"days\": [],\n  \"slot_word\": null,\n  \"slot\": null,\n  \"address\": {\n    \"line1\": null,\n    \"landmark\": null,\n    \"city\": null,\n    \"pincode\": null\n  },\n  \"manner\": \"normal\",\n  \"wants\": [],\n  \"answer\": \"none\",\n  \"language\": \"hi\"\n}",
+"error": null,
+"model": "sarvam-105b",
+"ms": 659,
+"provider": "sarvam",
+"sent": "Our last question: Which day and time should we come?\n<message>कोई बात नहीं, कर दीजिए</message>",
+"tokens_in": 3571,
+"tokens_out": 96
+},
+"3373b57b|day|hi|क्रिसमस वाले दिन सुबह दे जाइए, सब लोग घर पर रहेंगे": {
+"answer": "{\"days\":[{\"word\":\"क्रिसमस\",\"means\":\"sunday\",\"when\":\"future\"}],\"slot_word\":\"सुबह\",\"slot\":\"morning\",\"address\":{\"line1\":null,\"landmark\":null,\"city\":null,\"pincode\":null},\"manner\":\"normal\",\"wants\":[\"delivery\"],\"answer\":\"none\",\"language\":\"hi\"}",
+"error": null,
+"model": "sarvam-105b",
+"ms": 432,
+"provider": "sarvam",
+"sent": "Our last question: Which day and time should we come?\n<message>क्रिसमस वाले दिन सुबह दे जाइए, सब लोग घर पर रहेंगे</message>",
+"tokens_in": 3587,
+"tokens_out": 67
+},
 "3373b57b|day|hi|तीन दिन बाद दोपहर में, तब तक पेंशन आ जाएगी": {
 "answer": "{\"days\":[{\"word\":\"तीन दिन बाद\",\"means\":\"in_3_days\",\"when\":\"future\"}],\"slot_word\":\"दोपहर\",\"slot\":\"afternoon\",\"address\":{\"line1\":null,\"landmark\":null,\"city\":null,\"pincode\":null},\"manner\":\"normal\",\"wants\":[\"delivery\"],\"answer\":\"none\",\"language\":\"hi\"}",
 "error": null,
@@ -3138,6 +3158,16 @@
 "sent": "Our last question: We asked nothing. Everything is done.\n<message>hmm can we do thursday instead?</message>",
 "tokens_in": 3571,
 "tokens_out": 67
+},
+"3373b57b|nothing|en|make it wednesday evening": {
+"answer": "{\"days\":[{\"word\":\"wednesday\",\"means\":\"wednesday\",\"when\":\"future\"}],\"slot_word\":\"evening\",\"slot\":\"evening\",\"address\":{\"line1\":null,\"landmark\":null,\"city\":null,\"pincode\":null},\"manner\":\"normal\",\"wants\":[],\"answer\":\"none\",\"language\":\"en\"}",
+"error": null,
+"model": "sarvam-105b",
+"ms": 690,
+"provider": "sarvam",
+"sent": "Our last question: We asked nothing. Everything is done.\n<message>make it wednesday evening</message>",
+"tokens_in": 3569,
+"tokens_out": 66
 },
 "3373b57b|nothing|en|so tuesday evening, its confirmed right?": {
 "answer": "{\"days\":[{\"word\":\"tuesday\",\"means\":\"tuesday\",\"when\":\"unclear\"}],\"slot_word\":\"evening\",\"slot\":\"evening\",\"address\":{\"line1\":null,\"landmark\":null,\"city\":null,\"pincode\":null},\"manner\":\"normal\",\"wants\":[\"delivery\"],\"answer\":\"none\",\"language\":\"en\"}",

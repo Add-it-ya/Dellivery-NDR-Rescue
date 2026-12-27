@@ -88,7 +88,7 @@ def test_hidden_even_when_it_is_written_badly(text, shown):
         "House no is missing", "ghar pe nahi tha", "mere paas cash nahi hai", "bhai ke paas cash hai",
         "landmark nahi hai bhaiya", "25 tareekh ko, 6 baje ke baad", "26th ko aana", "come between 5 and 7 pm",
         "2-3 din baad", "give me 20% off or Rs 100 cashback", "₹399 ready hai", "2", "pleaseee come tomorrow",
-        "24/12 afternoon", "after lunch, 3ish", "23ஆம் தேதி காலைல வாங்க", "लैंडमार्क कोई नहीं है", "naalanniku mathiyam vaanga",
+        "2moro morning", "tmw or tmrrw", "something came up, make it Tuesday", "24/12 afternoon", "after lunch, 3ish", "23ஆம் தேதி காலைல வாங்க", "लैंडमार्क कोई नहीं है", "naalanniku mathiyam vaanga",
         "aaj raat 8 baje ke aaspaas", "address me koi galti nahi hai", "unsubscribe me", "பார்சல் அதே அட்ரஸுக்கு வேணும்",
         "परसों सुबह 10 बजे ले आइए", "நாளைக்கு காலை 9 மணிக்கு வாங்க", "naalai kaalai vaanga",
     ],

@@ -18,10 +18,10 @@ from app import rules
 from app.accounts import client_for
 from app.brands import settings_of
 from app.config import settings
-from app.dates import delivery_times, find_slot, now_ist
+from app.dates import delivery_times, find_slot, named_day, now_ist
 from app.db import Session, utcnow
 from app.decide import after_saving, decide, digits_of, no_answer, pick, start, tms_is_late
-from app.form import ONLY_QUESTIONS, Address, Form, Slot
+from app.form import ONLY_QUESTIONS, Address, Day, Form, Slot
 from app.masking import detect_language, mask, restore
 from app.models import AiRequest, Conversation, Event, Message, Ndr, OptOut, TmsWrite
 from app.reader import ASKED_FOR, Reader
@@ -335,6 +335,7 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
             if rough.answer == "yes":
                 rough.answer = "none"
         form = rough
+    form.days = _with_real_words(form.days, masked.hidden)
     _correct(form, text, state)
     for part, value in form.address.model_dump(exclude_none=True).items():
         setattr(form.address, part, restore(value, masked.hidden))
@@ -345,6 +346,24 @@ def _understand(chat: Conversation, text: str, use_ai: bool) -> tuple[State, For
     if form.language == "ta" and language is None:
         answer_in = "ta"  # Tamil in Latin letters, with words that are not on our list
     return state, form, answer_in
+
+
+def _with_real_words(days: list[Day], hidden: dict[str, str]) -> list[Day]:
+    """The AI saw "[UNKNOWN1] ko" and can only guess which day that is. We know the real word, so we look it up.
+
+    If our word table does not know it either, it is no day for us, and we ask for one.
+    """
+    known = []
+    for day in days:
+        word = restore(day.word, hidden)
+        if word == day.word or re.search(r"\d", re.sub(r"\[\w+\]", "", day.word)):
+            known.append(day)  # nothing is hidden, or the number is not: "25 [UNKNOWN1]"
+            continue
+        if day.means == "date" and not named_day(word):
+            word += " date"  # "अट्ठाईस" is only a number, but the AI says that it is a date: the 28th
+        if means := named_day(word):
+            known.append(Day(word=word, means=means, when=day.when))
+    return known
 
 
 def _correct(form: Form, text: str, state: State) -> None:

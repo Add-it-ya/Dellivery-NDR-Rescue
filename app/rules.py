@@ -9,7 +9,7 @@ read_roughly  the last resort when both AI services are down. It may miss things
 
 import re
 
-from app.dates import find_days, find_slot
+from app.dates import find_days, find_slot, time_words
 from app.form import Address, Form
 from app.masking import NATIVE_DIGITS, Masked
 from app.replies import promises_money
@@ -30,10 +30,13 @@ POLITE = set(
 )
 DELIVER = set(
     "deliver delivery send bring come at in on by me mein mai ko ke ka tak come aana aao aa jao jana lana lao le "
+    "aaiye aaiyega jaiye jaana "
     "bhejo bhej do dena dijiye karo kar kardo karna deliver chahiye parcel order "
-    "को में पर तक आना आओ आइए आ जाओ जाइए लाना ले भेजो भेज दो देना दीजिए दें करो कर करना डिलीवरी डिलीवर पार्सल चाहिए "
-    "வாங்க வாருங்கள் வரவும் வாங்கள் அனுப்புங்கள் கொண்டு டெலிவரி பார்சல் செய்யுங்கள் பண்ணுங்க".split()
+    "को में पर तक आना आओ आइए आ जाओ जाइए जाना लाना ले भेजो भेज दो देना दीजिए दें करो कर करना डिलीवरी डिलीवर पार्सल चाहिए "
+    "வாங்க வாருங்கள் வரவும் வாங்கள் அனுப்புங்கள் கொண்டு டெலிவரி பார்சல் செய்யுங்கள் பண்ணுங்க "
+    "vaanga kizhamai kilamai".split()
 )
+LEAVE = set("jana jaana jaiye jao जाना जाइए जाओ".split())  # "kal jana hai": they go away. But "aa jana" means come
 
 # How each wish starts, in any language. "cancel" also finds "cancelled".
 PHRASES = {
@@ -42,8 +45,12 @@ PHRASES = {
         "msg mat", "message band", "msg band", "message bhejna band", "bhejna band", "do not message", "dont text",
         "do not text", "dont send me message", "no more message", "message nahi chahiye", "msg nahi chahiye",
         "do not contact me", "dont contact me", "never contact me again", "remove my number", "delete my number",
-        "message pannadh", "msg pannadh", "message pannath", "message panna vendam", "மெசேஜ் பண்ணாதீ", "मैसेज मत", "मैसेज बंद", "मैसेज भेजना बंद", "मैसेज नहीं चाहिए", "संदेश मत", "மெசேஜ் அனுப்பாதீ", "மெசேஜ் அனுப்ப வேண்டாம்",
-        "மெசேஜ் வேண்டாம்", "message anuppadh", "message anupadh", "message vendam", "message venda",
+        # "Do not send me messages" in Tamil with Latin letters. Everybody spells it differently, see no_messages.
+        *(f"{word} {dont}" for word in ("message", "msg", "sms") for dont in (
+            "pannadh", "pannath", "panna venda", "anuppadh", "anuppathe", "anuppathi", "anuppade", "anuppadi", "anuppa venda", "venda",
+        )),
+        "மெசேஜ் பண்ணாதீ", "मैसेज मत", "मैसेज बंद", "मैसेज भेजना बंद", "मैसेज नहीं चाहिए", "संदेश मत", "மெசேஜ் அனுப்பாதீ", "மெசேஜ் அனுப்ப வேண்டாம்",
+        "மெசேஜ் வேண்டாம்", "மெசேஜ் அனுப்பாதே",
     ),
     "return": (
         "never ordered", "not order", "didnt order", "did not order", "cancel", "return", "dont want", "not want",
@@ -174,7 +181,8 @@ def read_simple(text: str, asked: str) -> Form | None:
         return Form(answer="yes")
 
     days, slot = find_days(text), find_slot(text)
-    said = [day.word for day in days] + ([slot[1]] if slot else [])
+    # "Shaam 7 baje ke baad": the word already gives the time of day, so the clock time next to it is known too.
+    said = [day.word for day in days] + (time_words(text) if slot else [])
     rest = words - {word for part in said for word in words_of(part)}
     yes, no, thanks = rest & YES, rest & NO, rest & THANKS
     if no:
@@ -182,6 +190,8 @@ def read_simple(text: str, asked: str) -> Form | None:
     if yes and no or no and said or not (said or yes or no or thanks):
         return None  # "not tomorrow" and "no, tomorrow" look the same here, so the AI has to read it
     if rest - YES - NO - THANKS - POLITE - (DELIVER if said else set()):
+        return None
+    if words & LEAVE and not words & {"aa", "आ"}:
         return None
     if thanks and not yes and asked == "nothing":
         yes = thanks
@@ -207,9 +217,19 @@ def says_stop(text: str) -> bool:
     plain = " " + " ".join(words_of(as_written))
     return (
         any(_is_for_us(*found) for found in re.findall(r"(\S*)\s*\b(stop)\s*(?:[^\w\s]|$)", as_written, re.IGNORECASE))
-        or any(f" {start}" in plain for start in PHRASES["stop_messages"])
+        or no_messages(plain)
         or any(word in text and any(no in text for no in never) for word, never in STOP_ELSEWHERE.items())
     )
+
+
+def no_messages(plain: str) -> bool:
+    """Is "do not send me messages" in it? A double letter counts as one: anuppaadheenga is anupadhenga."""
+    short = _single_letters(plain)
+    return any(f" {_single_letters(start)}" in short for start in PHRASES["stop_messages"])
+
+
+def _single_letters(text: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", text)
 
 
 def _is_for_us(before: str, stop: str) -> bool:
@@ -261,6 +281,8 @@ def read_roughly(text: str, masked: Masked) -> Form:
     words = [word.replace("'", "") for word in words_of(text)]
     plain = " " + " ".join(words)
     wants = [want for want, starts in PHRASES.items() if any(f" {start}" in plain for start in starts)]
+    if no_messages(plain) and "stop_messages" not in wants:
+        wants.append("stop_messages")
     if promises_money(text):
         wants.append("money_off")
     # Masking has already found the address parts.

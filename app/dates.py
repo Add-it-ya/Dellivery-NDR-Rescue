@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from app.form import Day, Slot
+from app.masking import DIGITS
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 SLOT_ENDS: dict[Slot, time] = {"morning": time(12), "afternoon": time(17), "evening": time(21)}  # our own assumption
@@ -24,14 +25,14 @@ DAYS_AHEAD = ["today", "tomorrow", "day_after_tomorrow", "in_3_days"]
 WORDS = {
     "yesterday": "netru nethu நேற்ற நேத்த",
     "today": "todays aaj aj आज indru inru innaiku innaiki inniku iniki இன்ற இன்னை இன்னி",
-    "tomorrow": "tmrw tmr kal kl कल naalai naalaiku naalaiki naaliku நாளை நாளிக்கு",
+    "tomorrow": "tmrw tmr tmw tmrow tomo tomoro 2moro 2morrow 2mrw kal kl कल naalai naalaiku naalaiki naaliku நாளை நாளிக்கு",
     "day_after_tomorrow": "parso parson परसों परसो naalanniku நாளன்ன நாளைமறு", "next_day": "marunaal மறுநாள மறுதின",
     "in_3_days": "narso narson नरसों",
     "soonest": "asap earliest immediately urgent anyday anytime jaldi turant जल्दी तुरंत seekiram udane சீக்கிர உடனே",
     "monday": "mondays somvar सोमवार मंडे thingal thingatkizhamai திங்கள திங்கட் திங்கக்",
     "tuesday": "tues tuesdays mangalvar मंगलवार sevvai chevvai sevvaikizhamai செவ்வாய",
     "wednesday": "budh wednsday wensday wednesdays budhvar बुधवार budhan puthan budhankizhamai புதன",
-    "thursday": "thur thurs thursdays guruvar brihaspativar गुरुवार गुरूवार बृहस्पतिवार viyazhan viyazhakizhamai வியாழ",
+    "thursday": "thur thurs thursdays guruvar brihaspativar veervar virvar jumerat गुरुवार गुरूवार बृहस्पतिवार वीरवार जुमेरात viyazhan viyazhakizhamai வியாழ",
     "friday": "fridays shukravar shukrvar jumma jumme शुक्रवार जुम्मा velli vellikizhamai வெள்ளி",
     "saturday": "saturdays saterday weekend shanivar शनिवार sanikizhamai சனி", "curse": "சனியன",
     "sunday": "sundays ravivar itvar रविवार इतवार संडे nyayiru gnayiru nyayitrukizhamai ஞாயி",
@@ -43,6 +44,7 @@ WORDS = {
     "oclock": "o'clock baje bje बजे mani maniku மணி", "oclock_before": "மணிக்குள", "am": "a.m. a.m", "pm": "p.m. p.m",
     "2": "two do दो rendu ரெண்டு இரண்டு", "3": "three teen तीन moonu மூணு மூன்று",
     "day": "days din दिन naal நாள நாட்கள", "day_in": "நாட்களில நாளில", "date": "tareekh tarikh tarik तारीख thethi தேதி",
+    "christmas": "xmas क्रिसमस கிறிஸ்துமஸ்",
     "week": "weeks month months hafte hafta mahine हफ्ते सप्ताह महीने vaaram வாரம வாரத மாதம மாதத",
     "next": "agle agla अगले adutha அடுத்த", "later": "baad बाद kalichu kazhichu kazhithu கழி பிற அப்பு மேல",
     "before": "by till until tak pehle pahle तक पहले munnadi முன", "in": "within mein me में", "of": "ke k के",
@@ -58,6 +60,26 @@ WORDS = {
     "month9": "sep sept september सितंबर செப்டம்பர்", "month10": "oct october अक्टूबर அக்டோபர்",
     "month11": "nov november नवंबर नवम्बर நவம்பர்", "month12": "dec december दिसंबर दिसम्बर டிசம்பர்",
 }  # fmt: skip
+# Short names of days that are also names of people, so the AI does not get to see them. They count only if the AI
+# says that the hidden word is a day, see named_day.
+SHORT_DAYS = {
+    "som": "monday", "सोम": "monday", "mangal": "tuesday", "मंगल": "tuesday", "guru": "thursday", "गुरु": "thursday",
+    "shukra": "friday", "shukr": "friday", "शुक्र": "friday", "shani": "saturday", "sani": "saturday", "शनि": "saturday",
+}  # fmt: skip
+# "chhah baje" is 6 baje, and "pachis tareekh" is the 25th. Each line counts on from 10. They are numbers only in front of
+# these words, because "ek" also means "a" and "saat" looks like "sat".
+NUMBERS_IN_WORDS = DIGITS | {
+    word: str(number)
+    for line in (
+        "ten eleven twelve",
+        "das gyarah barah terah chaudah pandrah solah satrah atharah unnis bees ikkis bais teis chaubis pachis chabbis sattais "
+        "atthais untis tees ikattis",
+        "दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस "
+        "अट्ठाईस उनतीस तीस इकतीस",
+    )
+    for number, word in enumerate(line.split(), start=10)
+}
+AFTER_A_NUMBER = ("oclock", "am", "pm", "date")
 # These may stand between a day and "not": "not at home today", "aaj main ghar pe nahi hoon".
 FILLER = "i i'm am is will be at on in the home available possible come deliver any ko main ghar pe par मैं घर पर வீட்டில்"
 
@@ -78,7 +100,7 @@ DAYS = {
     + IN_DAYS.replace("N", r"\d+"),
     # The last line is for "25th", "25/12" and "25 ko". Near an address word they are "2nd Cross" or "12/4 Gandhi Nagar".
     "date": r"\d+[-/.]\d+[-/.]\d+|\d\d?(?: th)?(?: of)? month\d+|month\d+ \d\d?(?: th)?|\d\d?(?: th| am)? date"
-    r"|(?<!address )\d\d?(?: th|/\d\d?| ko)(?!(?: \S+){0,3} (?:address|place))",
+    r"|christmas|(?<!address )\d\d?(?: th|/\d\d?| ko)(?!(?: \S+){0,3} (?:address|place))",
     "today": "today|tonight",
     "soonest": "soonest(?: to soonest)?|as soon as possible|any (?:ever )?(?:day|time)|when ever",
     **{day: day for day in WEEKDAYS},
@@ -91,12 +113,12 @@ SLOTS = {
 }
 CLOCK = {
     "nothing": r"\d+ am date|(?:after|at|before) \S+ (?:day|week|month\d+|th|date|address|hours?|minutes?|attempts?|calls?)",
-    "hour": rf"(?:before )?{HOURS} (?:am|pm|oclock_before|oclock)(?:(?: to)? before)?|{HOUR[:-1]}|"
-    rf"(?:after|before|at|around|between) {HOURS}|(?<!address ){HOURS} (?:of later|(?:to )?before)",
+    "hour": rf"(?:before )?{HOURS} (?:am|pm|oclock_before|oclock)(?:(?: to)? before|(?: of)? later)?|{HOUR[:-1]}|"
+    rf"(?:after|before|at|around|between) {HOURS}(?: (?:am|pm|oclock))?|(?<!address ){HOURS} (?:of later|(?:to )?before)",
 }
 
 # Words, numbers such as 25/12, and punctuation. The ranges are vowel signs of Hindi and Tamil, unknown to \w.
-TOKEN = re.compile(r"[ap]\.m\b\.?|\d+(?:[-:./]\d+)*|(?:[^\W\d_]|['\u0900-\u0963\u0b80-\u0bff])+|[^\w\s-]")
+TOKEN = re.compile(r"2m(?:orr?ow?|rw)\b|[ap]\.m\b\.?|\d+(?:[-:./]\d+)*|(?:[^\W\d_]|['\u0900-\u0963\u0b80-\u0bff])+|[^\w\s-]")
 PLAIN = str.maketrans("०१२३४५६७८९", "0123456789", "\u093c")  # Hindi digits become ours, and the extra dot goes
 
 
@@ -116,6 +138,9 @@ def _translate(text: str) -> list[str]:
         while len(word) > 3 and word[-1] > "\u0b80" and word not in ENGLISH:
             word = word[:-1]  # cut a Tamil ending off, letter by letter: நாளைக்கு is நாளை
         words.append(ENGLISH.get(word, token.lower().translate(PLAIN)))
+    for i, following in enumerate(words[1:]):
+        if following in AFTER_A_NUMBER:
+            words[i] = NUMBERS_IN_WORDS.get(words[i], words[i])
     return words
 
 
@@ -152,6 +177,18 @@ def find_slot(text: str) -> tuple[Slot, str] | None:
     # Words come first, because in "8 baje subah" only the word tells that 8 is in the morning.
     found = _find(SLOTS, text) or [(_slot_at(words), words) for _, words in _find(CLOCK, text)]
     return found[0] if len({slot for slot, _ in found}) == 1 else None
+
+
+def time_words(text: str) -> list[str]:
+    """The exact words of every time in the message: "shaam" and "7 baje ke baad"."""
+    return [words for table in (SLOTS, CLOCK) for _, words in _find(table, text)]
+
+
+def named_day(text: str) -> str | None:
+    """The day in words that the AI could not see but takes for a day, such as "mangal ko"."""
+    known = [day.means for day in find_days(text)]
+    known += [SHORT_DAYS[word] for word in _translate(text) if word in SHORT_DAYS]
+    return known[0] if known else None
 
 
 def _slot_at(words: str) -> Slot:
@@ -240,7 +277,8 @@ def _asked_date(day: Day, today: date, first: date) -> date | None:
 
 def _read_date(word: str, today: date) -> date | None:
     """The next date with this number, today included. None if there is no number or no such date."""
-    english = " ".join(_translate(word))
+    word = re.sub(r"\[[A-Z]+\d+\]", "", word)  # the 1 in [UNKNOWN1] is not a date
+    english = " ".join(_translate(word)).replace("christmas", "25 month12")
     number = re.search(r"\b\d{4}\W\d+\W(\d+)", english) or re.search(r"\b(\d+)", english)  # 2026-12-25, or 25
     month = re.search(r"month(\d+)", english) or re.search(r"\d[-/.](\d+)", english)  # 25 dec, or 25/12
     for ahead in range(366):
