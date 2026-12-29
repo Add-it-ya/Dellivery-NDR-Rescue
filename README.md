@@ -6,7 +6,6 @@ Built for India AI Open, Round 2 (Forward Deployed Engineer). The problem, scope
 
 ## Try it
 
-**Live site:** https://dellivery-ndr-rescue-production-a7a322c9.up.railway.app
 
 1. **Play a customer.** Pick one of the six customers on the first page, for example "My address was wrong" or "I want my money back". The chat shows what to say next, and you can also write whatever you like. You need no login and no parcel number: the app makes a test parcel in the TMS sandbox, or takes an unused older one if the sandbox makes none, and the agent writes to you. Answer in English, Hindi, Hinglish or Tamil.
 2. **Be the desk.** Press "Open as the desk" in the chat, best in a second tab. **Test login:** user `desk`, password `rescue-2026`. This is a public demo login, and all parcels come from the sandbox.
